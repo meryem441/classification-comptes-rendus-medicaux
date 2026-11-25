@@ -1,0 +1,15 @@
+# Environnement virtuel
+.venv/
+
+# Données, embeddings et modèles (lourds, non versionnés)
+data/*
+models/*
+!data/.gitkeep
+!models/.gitkeep
+
+# Caches Python et Jupyter
+__pycache__/
+.ipynb_checkpoints/
+
+# Secrets éventuels
+.env
