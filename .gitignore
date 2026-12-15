@@ -4,8 +4,13 @@
 # Données, embeddings et modèles (lourds, non versionnés)
 data/*
 models/*
+embeddings/*
 !data/.gitkeep
 !models/.gitkeep
+!embeddings/.gitkeep
+
+# Synthea (fichier .jar très lourd)
+tools/*.jar
 
 # Caches Python et Jupyter
 __pycache__/
