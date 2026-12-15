@@ -1,7 +1,8 @@
+
 # Environnement virtuel
 .venv/
 
-# Données, embeddings et modèles (lourds, non versionnés)
+# Données brutes et intermédiaires, embeddings et modèles (lourds, non versionnés)
 data/*
 models/*
 embeddings/*
@@ -9,12 +10,24 @@ embeddings/*
 !models/.gitkeep
 !embeddings/.gitkeep
 
-# Synthea (fichier .jar très lourd)
+# Exception : petits jeux de données finaux, versionnés (livrable du projet)
+# (splits.csv, comptes_rendus.jsonl, dictionnaire de mapping...)
+!data/final/
+
+# Synthea (jar très lourd) et sorties éventuelles
 tools/*.jar
+output*/
 
 # Caches Python et Jupyter
 __pycache__/
+*.pyc
 .ipynb_checkpoints/
+.pytest_cache/
+
+# Éditeur, système, logs
+.vscode/
+Thumbs.db
+*.log
 
 # Secrets éventuels
 .env

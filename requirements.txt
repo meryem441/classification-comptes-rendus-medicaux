@@ -10,9 +10,11 @@ shap
 torch
 transformers
 sentence-transformers
+sentencepiece
 joblib
 requests
 tqdm
+ollama
 streamlit
 jupyter
 ipykernel
