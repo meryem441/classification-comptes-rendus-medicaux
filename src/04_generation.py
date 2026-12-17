@@ -1,0 +1,159 @@
+"""Phase 6 : génération des comptes rendus (version B) avec un LLM local via Ollama.
+
+Même script sur PC et sur Google Colab. Exemples :
+    python src/04_generation.py --modele qwen2.5:3b --limite 3 --sortie data/interim/test_generation.jsonl
+    python src/04_generation.py --modele mistral-nemo --fiches /content/drive/MyDrive/cr/fiches_B.jsonl \
+        --sortie /content/drive/MyDrive/cr/comptes_rendus.jsonl
+
+Reprise automatique : les séjours déjà présents dans la sortie (ou dans les rejets) sont sautés.
+"""
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+import ollama
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from anti_fuite import verifier  # noqa: E402
+
+RACINE = Path(__file__).resolve().parents[1]
+GRAINE = 42
+MAX_ESSAIS = 3
+MOTS_MIN = 80
+
+SYSTEME = (
+    "Tu es un médecin français. Tu rédiges des comptes rendus cliniques réalistes, "
+    "en français correct, dans un style médical sobre et précis."
+)
+
+CONSIGNE = """Rédige le compte rendu de ce séjour à partir de la fiche ci-dessous.
+
+Fiche du séjour :
+- Patient : {sexe}, {age} ans
+- Type de séjour : {type_sejour}
+- Médicaments prescrits : {medicaments}
+- Actes réalisés : {actes}
+- Diagnostic (CONFIDENTIEL, à ne jamais écrire) : {diagnostics}
+
+Règles obligatoires :
+1. N'écris JAMAIS le diagnostic, ni en français ni en anglais, ni un synonyme, ni une paraphrase, ni une abréviation.
+2. N'écris JAMAIS le nom d'une spécialité médicale ni d'un spécialiste.
+3. N'invente AUCUNE autre maladie : les antécédents se limitent au mode de vie, aux allergies et aux antécédents familiaux, sans nom de maladie.
+4. Le motif de consultation décrit ce que ressent ou présente le patient (symptômes, plaintes), jamais une maladie.
+5. L'examen clinique décrit des signes observés cohérents avec le diagnostic, sans conclusion diagnostique.
+6. Traduis en français les médicaments et les actes, et mentionne-les tous s'il y en a.
+7. Structure, avec ces cinq intitulés : Motif de consultation, Antécédents, Examen clinique, Traitement, Conduite à tenir.
+8. Entre 120 et 200 mots. Pas de titre, pas de phrase d'introduction, pas de signature, pas de mise en forme Markdown."""
+
+
+def liste(x):
+    return ", ".join(x) if x else "aucun"
+
+
+def selectionner(fiches, plafond):
+    """Plafond par spécialité, tirage à graine fixe, puis ordre mélangé.
+
+    Le mélange alterne les spécialités : une génération interrompue reste équilibrée.
+    """
+    melange = fiches.sample(frac=1, random_state=GRAINE)
+    sel = melange.groupby("specialite").head(plafond)
+    return sel.sample(frac=1, random_state=GRAINE).reset_index(drop=True)
+
+
+def deja_faits(*chemins):
+    faits = set()
+    for chemin in chemins:
+        if chemin.exists():
+            with open(chemin, encoding="utf-8") as fh:
+                faits.update(json.loads(ligne)["encounter"] for ligne in fh if ligne.strip())
+    return faits
+
+
+def generer(modele, fiche, essai):
+    prompt = CONSIGNE.format(
+        sexe=fiche.sexe, age=fiche.age, type_sejour=fiche.type_sejour,
+        medicaments=liste(fiche.medicaments), actes=liste(fiche.actes),
+        diagnostics=liste(fiche.diagnostics_internes),
+    )
+    rep = ollama.chat(
+        model=modele,
+        messages=[{"role": "system", "content": SYSTEME},
+                  {"role": "user", "content": prompt}],
+        # Graine différente à chaque essai, sinon la régénération donne le même texte.
+        options={"temperature": 0.7, "seed": GRAINE + essai, "num_predict": 600},
+    )
+    return rep["message"]["content"].strip(), rep.get("done_reason") == "length"
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--modele", default="mistral-nemo")
+    p.add_argument("--plafond", type=int, default=250, help="séjours max par spécialité")
+    p.add_argument("--limite", type=int, default=None, help="nombre max de séjours (test)")
+    p.add_argument("--fiches", type=Path, default=RACINE / "data" / "interim" / "fiches_B.jsonl")
+    p.add_argument("--sortie", type=Path, default=RACINE / "data" / "final" / "comptes_rendus.jsonl")
+    args = p.parse_args()
+
+    rejets = args.sortie.with_name(args.sortie.stem + "_rejets.jsonl")
+    args.sortie.parent.mkdir(parents=True, exist_ok=True)
+
+    sel = selectionner(pd.read_json(args.fiches, lines=True), args.plafond)
+    if args.limite:
+        sel = sel.head(args.limite)
+    faits = deja_faits(args.sortie, rejets)
+    a_faire = sel[~sel["encounter"].isin(faits)]
+    print(f"Modèle : {args.modele} | sélection : {len(sel)} séjours | "
+          f"déjà faits : {len(sel) - len(a_faire)} | à faire : {len(a_faire)}")
+
+    for i, f in enumerate(a_faire.itertuples(index=False), start=1):
+        t0 = time.time()
+        historique = []
+        for essai in range(MAX_ESSAIS):
+            texte, coupe = generer(args.modele, f, essai)
+            ctrl = verifier(texte, f.specialite)
+            mots = len(texte.split())
+            motif = ("fuite" if ctrl["fuite"] else "pollution" if ctrl["pollution"]
+                     else "coupe" if coupe else "court" if mots < MOTS_MIN else None)
+            historique.append(motif or "ok")
+            if motif is None:
+                break
+
+        # Politique A : une fuite n'est jamais gardée ; une pollution est gardée mais marquée.
+        enreg = {
+            "encounter": f.encounter, "patient": f.patient, "split": f.split,
+            "specialite": f.specialite, "texte": texte, "modele": args.modele,
+            "essais": len(historique), "historique": historique,
+            "pollution": ctrl["pollution"], "mots": mots,
+            "duree_s": round(time.time() - t0, 1),
+        }
+        cible = rejets if ctrl["fuite"] else args.sortie
+        if ctrl["fuite"]:
+            enreg["fuite"] = ctrl["fuite"]
+        with open(cible, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(enreg, ensure_ascii=False) + "\n")
+
+        print(f"[{i}/{len(a_faire)}] {f.specialite:<25} {'/'.join(historique):<20} "
+              f"{enreg['duree_s']:>5.0f} s", flush=True)
+
+    # --- Bilan sur l'ensemble du fichier (toutes sessions confondues) ---
+    lignes = []
+    for chemin in (args.sortie, rejets):
+        if chemin.exists():
+            lignes += [json.loads(l) for l in open(chemin, encoding="utf-8") if l.strip()]
+    if lignes:
+        b = pd.DataFrame(lignes)
+        n = len(b)
+        print("\n--- Bilan ---")
+        print(f"Séjours traités : {n}")
+        print(f"Acceptés du premier coup : {(b['essais'] == 1).mean() * 100:.1f} %")
+        print(f"Taux de régénération (essais en plus / séjour) : {(b['essais'] - 1).sum() / n:.2f}")
+        print(f"Rejetés pour fuite : {b['fuite'].notna().sum() if 'fuite' in b else 0}")
+        print(f"Gardés avec pollution : {(b['pollution'].str.len() > 0).sum()}")
+        print(f"Durée moyenne par séjour : {b['duree_s'].mean():.0f} s")
+
+
+if __name__ == "__main__":
+    main()
