@@ -65,13 +65,33 @@ def selectionner(fiches, plafond):
     return sel.sample(frac=1, random_state=GRAINE).reset_index(drop=True)
 
 
+def lire_jsonl(chemin):
+    """Lit un fichier JSONL en ignorant une ligne incomplète (session coupée en pleine écriture)."""
+    lignes = []
+    if chemin.exists():
+        with open(chemin, encoding="utf-8") as fh:
+            for n, ligne in enumerate(fh, start=1):
+                if ligne.strip():
+                    try:
+                        lignes.append(json.loads(ligne))
+                    except json.JSONDecodeError:
+                        print(f"Ligne {n} illisible dans {chemin.name} : ignorée (séjour refait).")
+    return lignes
+
+
+def reparer_fin(chemin):
+    """Termine le fichier par un saut de ligne, pour ne pas coller l'ajout suivant à une ligne coupée."""
+    if chemin.exists() and chemin.stat().st_size > 0:
+        with open(chemin, "rb") as fh:
+            fh.seek(-1, 2)
+            dernier = fh.read(1)
+        if dernier != b"\n":
+            with open(chemin, "a", encoding="utf-8") as fh:
+                fh.write("\n")
+
+
 def deja_faits(*chemins):
-    faits = set()
-    for chemin in chemins:
-        if chemin.exists():
-            with open(chemin, encoding="utf-8") as fh:
-                faits.update(json.loads(ligne)["encounter"] for ligne in fh if ligne.strip())
-    return faits
+    return {r["encounter"] for chemin in chemins for r in lire_jsonl(chemin)}
 
 
 def premier_message(fiche):
@@ -94,11 +114,17 @@ def correction(motif, termes):
 
 
 def generer(modele, messages, essai):
-    rep = ollama.chat(
-        model=modele, messages=messages,
-        # Graine différente à chaque essai, sinon le même texte reviendrait.
-        options={"temperature": 0.7, "seed": GRAINE + essai, "num_predict": 600},
-    )
+    """Renvoie (texte, coupé). Texte None si Ollama a interrompu la réponse
+    (ex. « token repeat limit reached » : le modèle tournait en boucle)."""
+    try:
+        rep = ollama.chat(
+            model=modele, messages=messages,
+            # Graine différente à chaque essai, sinon le même texte reviendrait.
+            options={"temperature": 0.7, "seed": GRAINE + essai, "num_predict": 600},
+        )
+    except ollama.ResponseError as e:
+        print(f"    Erreur Ollama (essai {essai + 1}) : {str(e)[:80]}", flush=True)
+        return None, False
     texte = rep["message"]["content"].strip()
     # Retire une éventuelle phrase d'introduction (« Voici le compte rendu corrigé : »).
     texte = re.sub(r"^voici[^\n]*:\s*", "", texte, flags=re.IGNORECASE)
@@ -120,6 +146,8 @@ def main():
     sel = selectionner(pd.read_json(args.fiches, lines=True), args.plafond)
     if args.limite:
         sel = sel.head(args.limite)
+    for chemin in (args.sortie, rejets):
+        reparer_fin(chemin)
     faits = deja_faits(args.sortie, rejets)
     a_faire = sel[~sel["encounter"].isin(faits)]
     print(f"Modèle : {args.modele} | sélection : {len(sel)} séjours | "
@@ -129,10 +157,17 @@ def main():
         t0 = time.time()
         historique, termes_vus = [], []
         messages = premier_message(f)
+        resultat = None  # dernier texte obtenu : (texte, contrôle, nombre de mots)
         for essai in range(MAX_ESSAIS):
             texte, coupe = generer(args.modele, messages, essai)
+            if texte is None:
+                # Réponse interrompue : on repart de la consigne initiale, avec une autre graine.
+                historique.append("erreur")
+                messages = premier_message(f)
+                continue
             ctrl = verifier(texte, f.specialite)
             mots = len(texte.split())
+            resultat = (texte, ctrl, mots)
             motif = ("fuite" if ctrl["fuite"] else "pollution" if ctrl["pollution"]
                      else "coupe" if coupe else "court" if mots < MOTS_MIN else None)
             historique.append(motif or "ok")
@@ -143,6 +178,12 @@ def main():
             termes_vus += [t for t in termes if t not in termes_vus]
             messages = messages + [{"role": "assistant", "content": texte},
                                    {"role": "user", "content": correction(motif, termes)}]
+
+        if resultat is None:
+            print(f"[{i}/{len(a_faire)}] {f.specialite:<25} {'/'.join(historique):<28} "
+                  "aucun texte : séjour retenté à la prochaine session", flush=True)
+            continue
+        texte, ctrl, mots = resultat
 
         # Politique A : une fuite n'est jamais gardée ; une pollution est gardée mais marquée.
         enreg = {
@@ -162,12 +203,10 @@ def main():
               f"{enreg['duree_s']:>4.0f} s  {', '.join(termes_vus)}", flush=True)
 
     # --- Bilan sur l'ensemble du fichier (toutes sessions confondues) ---
-    lignes = []
-    for chemin in (args.sortie, rejets):
-        if chemin.exists():
-            lignes += [json.loads(l) for l in open(chemin, encoding="utf-8") if l.strip()]
+    lignes = lire_jsonl(args.sortie) + lire_jsonl(rejets)
     if lignes:
-        b = pd.DataFrame(lignes)
+        # Une même ligne peut exister en double si deux sessions se sont chevauchées.
+        b = pd.DataFrame(lignes).drop_duplicates("encounter")
         n = len(b)
         print("\n--- Bilan ---")
         print(f"Séjours traités : {n}")
