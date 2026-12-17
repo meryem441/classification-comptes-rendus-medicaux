@@ -15,6 +15,11 @@ def _paraphrase(organes):
     return rf"(?:infect|inflamm)\w*(?: \w+){{0,2}} (?:du|des|de la|de l'|de l) ?(?:{organes})"
 
 
+# Même idée avec un adjectif : « inflammation gingivale », « infection sinusale ».
+def _paraphrase_adj(adjectifs):
+    return rf"(?:infect|inflamm)\w*(?: \w+)? (?:{adjectifs})"
+
+
 MOTS_INTERDITS = {
     "Dentisterie": [
         r"gingivit", r"maladie gingivale", r"gingival disease", r"parodont",
@@ -22,19 +27,21 @@ MOTS_INTERDITS = {
         r"dents? incluses?", r"molaires? incluses?", r"impacted", r"alveolit",
         r"edent", r"perte (de|des) dents", r"loss of teeth", r"resorption",
         r"dentist", r"chirurgien[- ]dentiste", r"chirurgien dentaire", r"odontolog",
-        r"stomatolog", _paraphrase(r"gencives?"),
+        r"stomatolog", _paraphrase(r"gencives?"), _paraphrase_adj(r"gingiva\w*"),
     ],
     "ORL": [
         r"sinusit", r"pharyngit", r"angine", r"otite", r"otitis", r"rhinite", r"rhinitis",
         r"rhume des foins", r"sore throat", r"streptococc",
         r"orl", r"oto-?rhino", r"otorhino",
         _paraphrase(r"sinus|gorge|oreilles?|pharynx|amygdales?"),
+        _paraphrase_adj(r"sinusa\w*|pharyng\w*|amygdalien\w*|auriculaire\w*"),
     ],
     "Pneumologie": [
         r"bronchit", r"asthm", r"apnee", r"apnea", r"saos", r"pneumoni", r"pneumopathi",
         r"bpco", r"copd", r"bronchopneumopathi", r"emphysem", r"covid", r"coronavirus",
         r"sars-?cov", r"pneumolog",
         r"infection pulmonaire", _paraphrase(r"bronches|poumons?|voies respiratoires"),
+        _paraphrase_adj(r"bronchique\w*|pulmonaire\w*"),
     ],
     "Cardiologie": [
         r"hypertension", r"hta", r"insuffisance cardiaque", r"heart failure",
@@ -51,12 +58,13 @@ MOTS_INTERDITS = {
     "Néphrologie": [
         r"insuffisance renale", r"maladie renale", r"kidney disease", r"renal disease",
         r"mrc", r"irc", r"nephropathi", r"microalbuminuri", r"proteinuri",
-        r"nephrolog", r"atteinte renale",
+        r"nephrolog", r"atteinte renale", _paraphrase_adj(r"renale?s?"),
         r"(?:maladie|atteinte|insuffisance)(?: \w+){0,2} (?:du|des) reins?",
     ],
     "Urologie": [
         r"cystit", r"infection urinaire", r"infections urinaires",
-        r"infection vesicale", _paraphrase(r"voies urinaires|vessie"), r"ivu",
+        r"infection vesicale", _paraphrase(r"voies urinaires|vessie"), _paraphrase_adj(r"vesica\w*|urinaire\w*"),
+        r"ivu",
         r"urinary tract infection", r"pyelonephrit", r"urolog",
     ],
     "Traumatologie-Orthopédie": [

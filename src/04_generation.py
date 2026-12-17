@@ -46,7 +46,7 @@ Règles obligatoires :
 4. Le motif de consultation décrit ce que ressent ou présente le patient (symptômes, plaintes), jamais une maladie.
 5. L'examen clinique décrit des signes observés cohérents avec le diagnostic, sans conclusion diagnostique.
    Pour un examen complémentaire (radiographie, analyse...), indique qu'il a été réalisé, sans en donner le résultat.
-6. Traduis en français les médicaments et les actes, et mentionne-les tous s'il y en a.
+6. Écris uniquement en français, sans aucun mot anglais. Traduis les médicaments et les actes (ex. « Amoxicillin 250 MG Oral Tablet » → « amoxicilline 250 mg en comprimé »), et mentionne-les tous s'il y en a.
 7. Structure, avec ces cinq intitulés : Motif de consultation, Antécédents, Examen clinique, Traitement, Conduite à tenir.
 8. Entre 120 et 200 mots. Pas de titre, pas de phrase d'introduction, pas de signature, pas de mise en forme Markdown."""
 
