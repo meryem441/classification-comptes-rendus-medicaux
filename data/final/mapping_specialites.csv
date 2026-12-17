@@ -1,0 +1,112 @@
+specialite,diagnostic
+Dentisterie,Gingivitis
+Dentisterie,Gingival disease
+Dentisterie,Primary dental caries
+Dentisterie,Infection of tooth
+Dentisterie,Loss of teeth
+Dentisterie,Impacted molars
+Dentisterie,Alveolitis of jaw
+Dentisterie,Resorption of alveolar process due to dental trauma
+ORL,Viral sinusitis
+ORL,Acute viral pharyngitis
+ORL,Chronic sinusitis
+ORL,Otitis media
+ORL,Streptococcal sore throat
+ORL,Acute bacterial sinusitis
+ORL,Sinusitis
+ORL,Perennial allergic rhinitis
+ORL,Perennial allergic rhinitis with seasonal variation
+ORL,Seasonal allergic rhinitis
+Pneumologie,Acute bronchitis
+Pneumologie,Asthma
+Pneumologie,Childhood asthma
+Pneumologie,Obstructive sleep apnea syndrome
+Pneumologie,Sleep apnea
+Pneumologie,Pneumonia
+Pneumologie,Chronic obstructive bronchitis
+Pneumologie,Pulmonary emphysema
+Pneumologie,Disease caused by severe acute respiratory syndrome coronavirus 2
+Cardiologie,Essential hypertension
+Cardiologie,Ischemic heart disease
+Cardiologie,Chronic congestive heart failure
+Cardiologie,Myocardial infarction
+Cardiologie,Acute non-ST segment elevation myocardial infarction
+Cardiologie,Acute ST segment elevation myocardial infarction
+Cardiologie,Atrial fibrillation
+Cardiologie,Aortic valve stenosis
+Cardiologie,Mitral valve regurgitation
+Endocrinologie,Diabetes mellitus type 2
+Endocrinologie,Metabolic syndrome X
+Endocrinologie,Hyperglycemia
+Endocrinologie,Hyperlipidemia
+Endocrinologie,Hypertriglyceridemia
+Néphrologie,Chronic kidney disease stage 1
+Néphrologie,Chronic kidney disease stage 2
+Néphrologie,Chronic kidney disease stage 3
+Néphrologie,Chronic kidney disease stage 4
+Néphrologie,End-stage renal disease
+Néphrologie,Disorder of kidney due to diabetes mellitus
+Néphrologie,Microalbuminuria due to type 2 diabetes mellitus
+Néphrologie,Proteinuria due to type 2 diabetes mellitus
+Urologie,Acute infective cystitis
+Urologie,Recurrent urinary tract infection
+Traumatologie-Orthopédie,Fracture of bone
+Traumatologie-Orthopédie,Fracture of forearm
+Traumatologie-Orthopédie,Fracture of clavicle
+Traumatologie-Orthopédie,Fracture of ankle
+Traumatologie-Orthopédie,Fracture subluxation of wrist
+Traumatologie-Orthopédie,Fracture of rib
+Traumatologie-Orthopédie,Closed fracture of hip
+Traumatologie-Orthopédie,Osteoporotic fracture of bone
+Traumatologie-Orthopédie,Sprain of ankle
+Traumatologie-Orthopédie,Sprain of wrist
+Traumatologie-Orthopédie,Injury of knee
+Traumatologie-Orthopédie,Injury of tendon of the rotator cuff of shoulder
+Traumatologie-Orthopédie,Injury of medial collateral ligament of knee
+Traumatologie-Orthopédie,Injury of anterior cruciate ligament
+Traumatologie-Orthopédie,Rupture of patellar tendon
+Traumatologie-Orthopédie,Laceration - injury
+Traumatologie-Orthopédie,Facial laceration
+Traumatologie-Orthopédie,Laceration of foot
+Traumatologie-Orthopédie,Laceration of forearm
+Traumatologie-Orthopédie,Laceration of thigh
+Traumatologie-Orthopédie,Laceration of hand
+Traumatologie-Orthopédie,Injury of neck
+Traumatologie-Orthopédie,Whiplash injury to neck
+Traumatologie-Orthopédie,Adolescent idiopathic scoliosis
+Rhumatologie,Osteoarthritis of knee
+Rhumatologie,Osteoarthritis of hip
+Rhumatologie,Osteoporosis
+Rhumatologie,Localized primary osteoarthritis of the hand
+Rhumatologie,Fibromyalgia
+Neurologie,Seizure disorder
+Neurologie,Epilepsy
+Neurologie,Chronic intractable migraine without aura
+Neurologie,Transformed migraine
+Neurologie,Cerebrovascular accident
+Neurologie,Alzheimer's disease
+Neurologie,Familial Alzheimer's disease of early onset
+Neurologie,Neuropathy due to type 2 diabetes mellitus
+Neurologie,Concussion injury of brain
+Neurologie,Concussion with no loss of consciousness
+Neurologie,Concussion with loss of consciousness
+Neurologie,Traumatic or nontraumatic brain injury
+Psychiatrie,Dependent drug abuse
+Psychiatrie,Child attention deficit disorder
+Hématologie,Anemia
+Gynécologie-Obstétrique,Miscarriage in first trimester
+Gynécologie-Obstétrique,Miscarriage in second trimester
+Gynécologie-Obstétrique,Complete miscarriage
+Gynécologie-Obstétrique,Blighted ovum
+Gynécologie-Obstétrique,Tubal pregnancy
+Gynécologie-Obstétrique,Fetus with chromosomal abnormality
+Gynécologie-Obstétrique,Eclampsia in pregnancy
+Gynécologie-Obstétrique,Pre-eclampsia
+Gastro-entérologie,Polyp of colon
+Gastro-entérologie,Recurrent rectal polyp
+Gastro-entérologie,Appendicitis
+Oncologie,Malignant neoplasm of breast
+Oncologie,Neoplasm of prostate
+Oncologie,Carcinoma in situ of prostate
+Oncologie,Metastatic malignant neoplasm to prostate
+Oncologie,Overlapping malignant neoplasm of colon
