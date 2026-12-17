@@ -9,6 +9,7 @@ Reprise automatique : les séjours déjà présents dans la sortie (ou dans les 
 """
 import argparse
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -44,6 +45,7 @@ Règles obligatoires :
 3. N'invente AUCUNE autre maladie : les antécédents se limitent au mode de vie, aux allergies et aux antécédents familiaux, sans nom de maladie.
 4. Le motif de consultation décrit ce que ressent ou présente le patient (symptômes, plaintes), jamais une maladie.
 5. L'examen clinique décrit des signes observés cohérents avec le diagnostic, sans conclusion diagnostique.
+   Pour un examen complémentaire (radiographie, analyse...), indique qu'il a été réalisé, sans en donner le résultat.
 6. Traduis en français les médicaments et les actes, et mentionne-les tous s'il y en a.
 7. Structure, avec ces cinq intitulés : Motif de consultation, Antécédents, Examen clinique, Traitement, Conduite à tenir.
 8. Entre 120 et 200 mots. Pas de titre, pas de phrase d'introduction, pas de signature, pas de mise en forme Markdown."""
@@ -72,20 +74,35 @@ def deja_faits(*chemins):
     return faits
 
 
-def generer(modele, fiche, essai):
-    prompt = CONSIGNE.format(
-        sexe=fiche.sexe, age=fiche.age, type_sejour=fiche.type_sejour,
-        medicaments=liste(fiche.medicaments), actes=liste(fiche.actes),
-        diagnostics=liste(fiche.diagnostics_internes),
-    )
+def premier_message(fiche):
+    return [{"role": "system", "content": SYSTEME},
+            {"role": "user", "content": CONSIGNE.format(
+                sexe=fiche.sexe, age=fiche.age, type_sejour=fiche.type_sejour,
+                medicaments=liste(fiche.medicaments), actes=liste(fiche.actes),
+                diagnostics=liste(fiche.diagnostics_internes))}]
+
+
+def correction(motif, termes):
+    """Consigne de réécriture : le modèle sait exactement ce qu'il doit corriger."""
+    if motif in ("fuite", "pollution"):
+        return (f"Ton texte contient des mots interdits : {', '.join(termes)}. "
+                "Réécris le compte rendu complet sans ces mots, sans leurs synonymes ni "
+                "leurs dérivés, en respectant toutes les règles. Donne uniquement le texte.")
+    if motif == "coupe":
+        return "Ton texte est trop long. Réécris-le complet en 120 à 200 mots. Donne uniquement le texte."
+    return "Ton texte est trop court. Réécris-le complet en 120 à 200 mots. Donne uniquement le texte."
+
+
+def generer(modele, messages, essai):
     rep = ollama.chat(
-        model=modele,
-        messages=[{"role": "system", "content": SYSTEME},
-                  {"role": "user", "content": prompt}],
-        # Graine différente à chaque essai, sinon la régénération donne le même texte.
+        model=modele, messages=messages,
+        # Graine différente à chaque essai, sinon le même texte reviendrait.
         options={"temperature": 0.7, "seed": GRAINE + essai, "num_predict": 600},
     )
-    return rep["message"]["content"].strip(), rep.get("done_reason") == "length"
+    texte = rep["message"]["content"].strip()
+    # Retire une éventuelle phrase d'introduction (« Voici le compte rendu corrigé : »).
+    texte = re.sub(r"^voici[^\n]*:\s*", "", texte, flags=re.IGNORECASE)
+    return texte, rep.get("done_reason") == "length"
 
 
 def main():
@@ -110,9 +127,10 @@ def main():
 
     for i, f in enumerate(a_faire.itertuples(index=False), start=1):
         t0 = time.time()
-        historique = []
+        historique, termes_vus = [], []
+        messages = premier_message(f)
         for essai in range(MAX_ESSAIS):
-            texte, coupe = generer(args.modele, f, essai)
+            texte, coupe = generer(args.modele, messages, essai)
             ctrl = verifier(texte, f.specialite)
             mots = len(texte.split())
             motif = ("fuite" if ctrl["fuite"] else "pollution" if ctrl["pollution"]
@@ -120,6 +138,11 @@ def main():
             historique.append(motif or "ok")
             if motif is None:
                 break
+            # Essai suivant : on renvoie le texte au modèle avec ce qu'il doit corriger.
+            termes = ctrl["fuite"] + [t for ts in ctrl["pollution"].values() for t in ts]
+            termes_vus += [t for t in termes if t not in termes_vus]
+            messages = messages + [{"role": "assistant", "content": texte},
+                                   {"role": "user", "content": correction(motif, termes)}]
 
         # Politique A : une fuite n'est jamais gardée ; une pollution est gardée mais marquée.
         enreg = {
@@ -135,8 +158,8 @@ def main():
         with open(cible, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(enreg, ensure_ascii=False) + "\n")
 
-        print(f"[{i}/{len(a_faire)}] {f.specialite:<25} {'/'.join(historique):<20} "
-              f"{enreg['duree_s']:>5.0f} s", flush=True)
+        print(f"[{i}/{len(a_faire)}] {f.specialite:<25} {'/'.join(historique):<28} "
+              f"{enreg['duree_s']:>4.0f} s  {', '.join(termes_vus)}", flush=True)
 
     # --- Bilan sur l'ensemble du fichier (toutes sessions confondues) ---
     lignes = []
@@ -153,6 +176,10 @@ def main():
         print(f"Rejetés pour fuite : {b['fuite'].notna().sum() if 'fuite' in b else 0}")
         print(f"Gardés avec pollution : {(b['pollution'].str.len() > 0).sum()}")
         print(f"Durée moyenne par séjour : {b['duree_s'].mean():.0f} s")
+        if "fuite" in b:
+            rej = b[b["fuite"].notna()].groupby("specialite").size()
+            if len(rej):
+                print("Rejets par spécialité :", rej.to_dict())
 
 
 if __name__ == "__main__":
