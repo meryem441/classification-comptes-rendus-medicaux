@@ -138,18 +138,35 @@ def main():
     p.add_argument("--limite", type=int, default=None, help="nombre max de séjours (test)")
     p.add_argument("--fiches", type=Path, default=RACINE / "data" / "interim" / "fiches_B.jsonl")
     p.add_argument("--sortie", type=Path, default=RACINE / "data" / "final" / "comptes_rendus.jsonl")
+    p.add_argument("--tranche", default=None,
+                   help="k/n : ne traite que la part k sur n (plusieurs sessions en parallèle)")
     args = p.parse_args()
 
-    rejets = args.sortie.with_name(args.sortie.stem + "_rejets.jsonl")
-    args.sortie.parent.mkdir(parents=True, exist_ok=True)
+    if not args.fiches.exists():
+        sys.exit(f"Fichier introuvable : {args.fiches} (raccourci Drive manquant ?)")
+
+    # Tous les fichiers de la génération : sortie principale, tranches et rejets.
+    base = args.sortie
+    def tous_fichiers():
+        return sorted(base.parent.glob(base.stem + "*.jsonl"))
 
     sel = selectionner(pd.read_json(args.fiches, lines=True), args.plafond)
+    if args.tranche:
+        # Chaque session a son propre fichier : deux sessions n'écrivent jamais au même endroit.
+        k, n = (int(x) for x in args.tranche.split("/"))
+        assert 1 <= k <= n, "tranche attendue sous la forme k/n, avec 1 <= k <= n"
+        sel = sel.iloc[k - 1::n]
+        args.sortie = base.with_name(f"{base.stem}_t{k}.jsonl")
+    rejets = args.sortie.with_name(args.sortie.stem + "_rejets.jsonl")
+    args.sortie.parent.mkdir(parents=True, exist_ok=True)
     if args.limite:
         sel = sel.head(args.limite)
-    for chemin in (args.sortie, rejets):
+    for chemin in (args.sortie, rejets):  # seulement nos propres fichiers
         reparer_fin(chemin)
-    faits = deja_faits(args.sortie, rejets)
+    # Déjà faits : dans n'importe quel fichier (sessions précédentes et autres tranches).
+    faits = deja_faits(*tous_fichiers())
     a_faire = sel[~sel["encounter"].isin(faits)]
+    print(f"Sortie : {args.sortie.name}")
     print(f"Modèle : {args.modele} | sélection : {len(sel)} séjours | "
           f"déjà faits : {len(sel) - len(a_faire)} | à faire : {len(a_faire)}")
 
@@ -203,7 +220,7 @@ def main():
               f"{enreg['duree_s']:>4.0f} s  {', '.join(termes_vus)}", flush=True)
 
     # --- Bilan sur l'ensemble du fichier (toutes sessions confondues) ---
-    lignes = lire_jsonl(args.sortie) + lire_jsonl(rejets)
+    lignes = [r for chemin in tous_fichiers() for r in lire_jsonl(chemin)]
     if lignes:
         # Une même ligne peut exister en double si deux sessions se sont chevauchées.
         b = pd.DataFrame(lignes).drop_duplicates("encounter")
