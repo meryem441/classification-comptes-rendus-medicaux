@@ -11,7 +11,8 @@ une version acceptée, sinon la première rencontrée. On vérifie aussi que la 
 (même plafond que la génération) est entièrement couverte.
 
 Nettoyage (les fichiers d'entrée ne sont jamais modifiés) :
-  1. textes dégénérés écartés : « Known » en boucle, réponse coupée, trop courte, caractères étrangers ;
+  1. textes dégénérés écartés : « Known » en boucle, réponse coupée, trop courte,
+     caractères étrangers, dernière phrase inachevée ;
   2. « Known » isolé remplacé par « connu(e)(s) », accordé avec le nom qui précède ;
   3. copies supprimées. Des fiches identiques et une graine fixe redonnent le même texte pour des
      patients différents : on garde la copie du test, sinon de la validation, sinon du train.
@@ -69,6 +70,9 @@ def motif_ecart(r):
         return r["historique"][-1]
     if _ETRANGER.search(r["texte"]):
         return "caracteres_etrangers"
+    # Texte arrêté au milieu d'une phrase, sans qu'Ollama l'ait signalé comme coupé.
+    if not re.search(r"[.!?»)]$", r["texte"].strip()):
+        return "inacheve"
     return None
 
 
