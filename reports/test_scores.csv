@@ -1,0 +1,3 @@
+,accuracy,f1_macro,f1_pondere,top3_accuracy,f1_macro_ic_bas,f1_macro_ic_haut
+TF-IDF + régression logistique (final),0.9174,0.9138,0.9173,0.9786,0.8673,0.943
+Régression logistique sur bge_m3,0.9144,0.9072,0.9131,0.9725,0.8728,0.9348
