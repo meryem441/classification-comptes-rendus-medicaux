@@ -9,6 +9,8 @@ embeddings/*
 !data/.gitkeep
 !models/.gitkeep
 !embeddings/.gitkeep
+# Modèle final (2 Mo), nécessaire à l'application déployée
+!models/baseline_tfidf.joblib
 
 # Exception : petits jeux de données finaux, versionnés (livrable du projet)
 # (splits.csv, comptes_rendus.jsonl, dictionnaire de mapping...)
