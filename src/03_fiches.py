@@ -1,4 +1,8 @@
-"""Phase 5 : fiches d'entrée pour le LLM (version B, sans REASONDESCRIPTION)."""
+"""Phase 5 : fiches d'entrée pour le LLM (version B, sans REASONDESCRIPTION).
+
+Sorties : data/interim/fiches_B.jsonl      — séjours à une seule spécialité (phases 6 à 12)
+          data/interim/fiches_multi.jsonl  — séjours à plusieurs spécialités (extension, phase 13)
+"""
 import json
 import re
 import pandas as pd
@@ -15,6 +19,7 @@ med = pd.read_csv(RAW / "medications.csv", usecols=["ENCOUNTER", "DESCRIPTION"])
 pro = pd.read_csv(RAW / "procedures.csv", usecols=["ENCOUNTER", "DESCRIPTION"])
 pat = pd.read_csv(RAW / "patients.csv", usecols=["Id", "BIRTHDATE", "GENDER"])
 uniques = pd.read_csv(INTERIM / "sejours_etiquetes.csv")
+multi = pd.read_csv(INTERIM / "sejours_multi_specialites.csv").rename(columns={"SPECIALITES": "SPECIALITE"})
 splits = pd.read_csv(FINAL / "splits.csv")
 
 TYPE_SEJOUR = {
@@ -62,42 +67,48 @@ actes = pro.groupby("ENCOUNTER")["DESCRIPTION"].apply(unique_liste)
 # --- Assemblage ---
 enc = enc.rename(columns={"Id": "ENCOUNTER"})
 pat = pat.rename(columns={"Id": "PATIENT"})
-f = (uniques.merge(enc, on="ENCOUNTER", how="left")
-            .merge(pat, on="PATIENT", how="left")
-            .merge(splits, on="PATIENT", how="left"))
-assert len(f) == len(uniques), "Doublons créés par une jointure"
-assert f["START"].notna().all() and f["BIRTHDATE"].notna().all()
-
-debut = pd.to_datetime(f["START"], utc=True).dt.tz_localize(None)
-naissance = pd.to_datetime(f["BIRTHDATE"])
-f["AGE"] = ((debut - naissance).dt.days // 365.25).clip(lower=0).astype(int)
-
 as_list = lambda x: x if isinstance(x, list) else []
-f["MEDS"] = f["ENCOUNTER"].map(meds).apply(as_list)
-f["ACTES"] = f["ENCOUNTER"].map(actes).apply(as_list)
 
-# --- Écriture ---
-fiches = []
-for r in f.itertuples(index=False):
-    fiches.append({
-        "encounter": r.ENCOUNTER,
-        "patient": r.PATIENT,
-        "split": r.SPLIT,
-        "specialite": r.SPECIALITE,  # suivi uniquement : jamais donnée au LLM
-        "age": int(r.AGE),
-        "sexe": "femme" if r.GENDER == "F" else "homme",
-        "type_sejour": TYPE_SEJOUR.get(r.ENCOUNTERCLASS, r.ENCOUNTERCLASS),
-        "medicaments": r.MEDS,
-        "actes": r.ACTES,
-        "diagnostics_internes": r.DIAGNOSTICS.split(" ; "),
-    })
 
-with open(INTERIM / "fiches_B.jsonl", "w", encoding="utf-8") as fh:
-    for fiche in fiches:
-        fh.write(json.dumps(fiche, ensure_ascii=False) + "\n")
+def construire_fiches(sejours, sortie):
+    """Assemble et écrit une fiche par séjour. Renvoie le tableau et la liste des fiches."""
+    f = (sejours.merge(enc, on="ENCOUNTER", how="left")
+                .merge(pat, on="PATIENT", how="left")
+                .merge(splits, on="PATIENT", how="left"))
+    assert len(f) == len(sejours), "Doublons créés par une jointure"
+    assert f[["START", "BIRTHDATE", "SPLIT"]].notna().all().all()
+
+    debut = pd.to_datetime(f["START"], utc=True).dt.tz_localize(None)
+    naissance = pd.to_datetime(f["BIRTHDATE"])
+    f["AGE"] = ((debut - naissance).dt.days // 365.25).clip(lower=0).astype(int)
+    f["MEDS"] = f["ENCOUNTER"].map(meds).apply(as_list)
+    f["ACTES"] = f["ENCOUNTER"].map(actes).apply(as_list)
+
+    fiches = []
+    for r in f.itertuples(index=False):
+        fiches.append({
+            "encounter": r.ENCOUNTER,
+            "patient": r.PATIENT,
+            "split": r.SPLIT,
+            "specialite": r.SPECIALITE,  # suivi uniquement : jamais donnée au LLM
+            "age": int(r.AGE),
+            "sexe": "femme" if r.GENDER == "F" else "homme",
+            "type_sejour": TYPE_SEJOUR.get(r.ENCOUNTERCLASS, r.ENCOUNTERCLASS),
+            "medicaments": r.MEDS,
+            "actes": r.ACTES,
+            "diagnostics_internes": r.DIAGNOSTICS.split(" ; "),
+        })
+    with open(sortie, "w", encoding="utf-8") as fh:
+        for fiche in fiches:
+            fh.write(json.dumps(fiche, ensure_ascii=False) + "\n")
+    return f, fiches
+
+
+f, fiches = construire_fiches(uniques, INTERIM / "fiches_B.jsonl")
+_, fiches_multi = construire_fiches(multi, INTERIM / "fiches_multi.jsonl")
 
 # --- Rapport ---
-print("\nFiches écrites :", len(fiches))
+print("\nFiches écrites :", len(fiches), "| multi-spécialités :", len(fiches_multi))
 print("\nPar sous-ensemble :")
 print(f["SPLIT"].value_counts().reindex(["train", "val", "test"]).to_string())
 print("\nPar type de séjour :")

@@ -141,7 +141,9 @@ def verifier(texte, specialite):
 
     fuite     : termes de SA spécialité (diagnostic ou spécialité nommés) -> régénérer.
     pollution : maladies d'AUTRES spécialités inventées par le LLM (bruit d'étiquette).
+
+    Séjour multi-spécialités (« Cardiologie|Dentisterie », phase 13) : toutes ses spécialités sont contrôlées.
     """
     trouves = detecter(texte)
-    fuite = trouves.pop(specialite, [])
+    fuite = [t for s in specialite.split("|") for t in trouves.pop(s, [])]
     return {"fuite": fuite, "pollution": trouves, "ok": not fuite and not trouves}
