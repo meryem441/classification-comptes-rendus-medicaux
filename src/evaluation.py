@@ -7,7 +7,8 @@ from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, top_k_ac
 def calculer_scores(model, x, y):
     """Accuracy, F1 macro, F1 pondéré et top-3 accuracy d'un modèle entraîné."""
     y_pred = model.predict(x)
-    proba = model.predict_proba(x)
+    # Le SVM ne donne pas de probabilités : ses scores de décision suffisent pour classer les spécialités
+    proba = model.predict_proba(x) if hasattr(model, "predict_proba") else model.decision_function(x)
     return {
         "accuracy": accuracy_score(y, y_pred),
         "f1_macro": f1_score(y, y_pred, average="macro"),

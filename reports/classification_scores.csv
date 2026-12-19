@@ -1,0 +1,18 @@
+encodeur,modele,cv_train,cv_f1_macro,cv_ecart_type,val_accuracy,val_f1_macro,val_f1_pondere,val_top3_accuracy,hyperparametres,duree_s
+tfidf,Régression logistique (baseline),,0.9108,0.0203,0.9067,0.918,0.9072,0.984,,
+bge_m3,Régression logistique,0.9852,0.9033,0.0266,0.8667,0.8804,0.8673,0.9653,{'C': 0.01},6.2075
+bge_m3,SVM,1.0,0.8983,0.027,0.8853,0.9015,0.8853,0.968,"{'C': 10, 'kernel': 'rbf'}",28.8054
+e5,SVM,1.0,0.8857,0.0224,0.8773,0.8913,0.878,0.968,"{'C': 10, 'kernel': 'rbf'}",21.7672
+e5,Régression logistique,1.0,0.88,0.0189,0.864,0.8795,0.8643,0.96,{'C': 1},7.3916
+bge_m3,LightGBM,1.0,0.878,0.0247,0.8267,0.8413,0.828,0.9627,"{'learning_rate': 0.05, 'num_leaves': 7}",66.7538
+bge_m3,KNN,1.0,0.8506,0.0191,0.864,0.8834,0.8656,0.9413,"{'metric': 'cosine', 'n_neighbors': 3, 'weights': 'distance'}",8.355
+e5,LightGBM,1.0,0.846,0.0214,0.848,0.8602,0.8493,0.9547,"{'learning_rate': 0.1, 'num_leaves': 15}",48.6269
+e5,KNN,1.0,0.8292,0.0292,0.808,0.8246,0.8057,0.928,"{'metric': 'cosine', 'n_neighbors': 3, 'weights': 'distance'}",6.06
+biomedbert,Régression logistique,0.9669,0.8156,0.0261,0.8427,0.8505,0.8438,0.9653,{'C': 0.01},6.9449
+biomedbert,SVM,0.9035,0.8029,0.0224,0.816,0.8203,0.8199,0.9467,"{'C': 0.001, 'kernel': 'linear'}",27.1907
+bioclinicalbert,Régression logistique,1.0,0.7993,0.0204,0.824,0.8223,0.8241,0.9547,{'C': 1},4.7602
+bioclinicalbert,SVM,0.9933,0.7583,0.0109,0.792,0.7889,0.7918,0.9333,"{'C': 0.01, 'kernel': 'linear'}",38.6144
+biomedbert,LightGBM,1.0,0.7356,0.0261,0.7787,0.7665,0.776,0.9307,"{'learning_rate': 0.1, 'num_leaves': 7}",55.1314
+biomedbert,KNN,1.0,0.6999,0.0277,0.76,0.7591,0.7562,0.8827,"{'metric': 'cosine', 'n_neighbors': 3, 'weights': 'distance'}",6.1584
+bioclinicalbert,LightGBM,1.0,0.6877,0.018,0.7013,0.6876,0.6974,0.8827,"{'learning_rate': 0.1, 'num_leaves': 15}",91.1452
+bioclinicalbert,KNN,1.0,0.6405,0.0195,0.696,0.6964,0.6907,0.864,"{'metric': 'cosine', 'n_neighbors': 11, 'weights': 'distance'}",7.5074
