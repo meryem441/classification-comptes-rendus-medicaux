@@ -1,0 +1,4 @@
+,accuracy,f1_macro,f1_pondere,top3_accuracy
+hasard (validation),0.064,0.0599,0.0644,0.208
+baseline (train),1.0,1.0,1.0,1.0
+baseline (validation),0.9067,0.918,0.9072,0.984

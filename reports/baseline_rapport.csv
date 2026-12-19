@@ -1,0 +1,19 @@
+,precision,recall,f1-score,support
+Cardiologie,0.7895,0.7143,0.75,21.0
+Dentisterie,0.8857,0.8611,0.8732,36.0
+Endocrinologie,0.8,0.8205,0.8101,39.0
+Gastro-entérologie,1.0,1.0,1.0,10.0
+Gynécologie-Obstétrique,0.9286,0.9286,0.9286,14.0
+Hématologie,0.9062,0.9355,0.9206,31.0
+Neurologie,0.9524,0.9524,0.9524,21.0
+Néphrologie,0.7551,0.881,0.8132,42.0
+ORL,1.0,1.0,1.0,27.0
+Oncologie,1.0,0.8571,0.9231,14.0
+Pneumologie,0.9459,1.0,0.9722,35.0
+Psychiatrie,1.0,0.9091,0.9524,11.0
+Rhumatologie,1.0,0.95,0.9744,20.0
+Traumatologie-Orthopédie,1.0,1.0,1.0,32.0
+Urologie,1.0,0.8182,0.9,22.0
+accuracy,0.9067,0.9067,0.9067,0.9067
+macro avg,0.9309,0.9085,0.918,375.0
+weighted avg,0.9109,0.9067,0.9072,375.0
