@@ -1,0 +1,65 @@
+\chapter{Déploiement de la solution}
+\label{chap-deploiement}
+
+\section{Objectif}
+Les consignes demandent un prototype et son déploiement. Nous avons développé une application web qui permet à une personne sans connaissance en programmation de tester le modèle. Elle est accessible à l'adresse :
+\begin{center}\small
+\url{https://classification-comptes-rendus-medicaux-wf2wfsjmauzywvujhezyfk.streamlit.app/}
+\end{center}
+
+\section{Choix du modèle déployé}
+L'application utilise le modèle final, \tfidf{} et régression logistique. Ce choix est aussi pratique :
+\begin{itemize}
+\item le fichier du modèle pèse 2 Mo, alors qu'un encodeur comme bge-m3 demande plus de 2 Go ;
+\item il n'a pas besoin de processeur graphique et répond immédiatement ;
+\item ses décisions s'expliquent par des mots.
+\end{itemize}
+À performance égale, ces critères suffisent à départager les deux approches.
+
+\section{Architecture}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[b/.style={draw=emi,fill=emi!6,rounded corners=2pt,align=center,font=\small,minimum height=12mm,text width=36mm},
+ f/.style={-{Latex[length=2mm]},emi,thick},node distance=14mm]
+\node[b](u){Navigateur\\de l'utilisateur};
+\node[b,right=of u](s){Application Streamlit\\\texttt{app/app.py}};
+\node[b,right=of s](m){Pipeline scikit-learn\\\texttt{.joblib}};
+\node[b,below=of s](g){Dépôt GitHub};
+\draw[f]([yshift=1.5mm]u.east)--node[above,font=\footnotesize]{texte}([yshift=1.5mm]s.west);
+\draw[f]([yshift=-1.5mm]s.west)--node[below,font=\footnotesize]{résultat}([yshift=-1.5mm]u.east);
+\draw[f]([yshift=1.5mm]s.east)--([yshift=1.5mm]m.west);
+\draw[f]([yshift=-1.5mm]m.west)--([yshift=-1.5mm]s.east);
+\draw[f](g)--node[right,font=\footnotesize]{déploiement}(s);
+\end{tikzpicture}
+\caption{Architecture de l'application.}
+\end{figure}
+Le code est hébergé sur GitHub. La plateforme Streamlit Community Cloud installe les dépendances de \texttt{app/requirements.txt} et lance l'application. Les versions des bibliothèques y sont fixées : un modèle enregistré avec \texttt{joblib} doit être relu avec la même version de scikit-learn.
+
+Le \texttt{Pipeline} est enregistré en entier. L'application lui donne donc le texte brut, et la transformation \tfidf{} est exactement celle de l'entraînement. Nous avons vérifié que les probabilités obtenues à partir des textes bruts et des textes normalisés sont identiques sur toute la validation.
+
+\section{Fonctionnement}
+L'utilisateur choisit un exemple ou colle un texte. L'application affiche :
+\begin{enumerate}
+\item la spécialité proposée ;
+\item un niveau de confiance : élevé au-dessus de 80\,\%, moyen entre 60 et 80\,\%, faible en dessous, avec une invitation à faire relire le texte. Ces seuils viennent du \cref{tab-confiance} ;
+\item les trois spécialités les plus probables ;
+\item les dix mots qui ont le plus contribué, calculés par $\beta_{k,j}x_j$.
+\end{enumerate}
+
+\begin{algorithm}[H]
+\caption{Traitement d'une demande}
+\KwIn{texte saisi $t$}
+$x\leftarrow$ \tfidf{}$(t)$\;
+\lIf{$x$ a moins de 10 valeurs non nulles}{refuser : texte trop court ou hors sujet}
+$p\leftarrow\softmax(\beta_0+\beta x)$ ;\quad $\hat k\leftarrow\argmax_kp_k$\;
+afficher $\hat k$, $p_{\hat k}$ et les trois plus grandes probabilités\;
+afficher les mots $j$ de plus grande contribution $\beta_{\hat k,j}x_j$\;
+\end{algorithm}
+
+Les exemples proposés viennent de la validation : le modèle ne les a pas vus à l'entraînement. Il y en a un par spécialité, tiré au hasard. Les quinze sont bien classés, mais ce n'est pas représentatif : sur le test, le modèle se trompe environ une fois sur douze.
+
+\section{Tests}
+Un programme de test automatique a parcouru les quinze exemples, puis des cas limites : texte vide, mot isolé, phrase en anglais. Ces trois cas sont refusés. Un court texte écrit à la main, donc hors du corpus, est classé en Pneumologie avec 91\,\% de confiance : « Motif de consultation : toux depuis une semaine avec fièvre et essoufflement. Examen clinique : sifflements à l'auscultation, respiration rapide. Traitement : repos et hydratation. »
+
+\section{Précautions}
+L'application affiche en permanence qu'il s'agit d'une démonstration pédagogique, entraînée sur des textes synthétiques, à ne pas utiliser pour une décision médicale. Elle demande de ne pas y coller de données de vrais patients. Le programme n'enregistre pas les textes saisis, mais ils transitent par un hébergeur externe. Une utilisation réelle demanderait un hébergement conforme à la réglementation sur les données de santé, une validation clinique et un suivi des performances dans le temps.

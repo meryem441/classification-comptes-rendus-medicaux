@@ -42,12 +42,18 @@ notebooks/    exploration et figures
 data/         données (non versionnées, sauf data/final/)
 embeddings/   vecteurs sauvegardés (.npy, non versionnés)
 models/       modèles entraînés (non versionnés)
-reports/      figures, tableaux, rapport
+reports/      figures et tableaux
+rapport/      rapport du projet : sources LaTeX et PDF
+presentation/ diapositives de la soutenance (PowerPoint)
 app/          application de démonstration
 tools/        outils externes (jar Synthea, non versionné)
 ```
 
 ## Application de démonstration
+
+En ligne : <https://classification-comptes-rendus-medicaux-wf2wfsjmauzywvujhezyfk.streamlit.app/>
+
+En local :
 
 ```powershell
 streamlit run app/app.py
@@ -64,23 +70,24 @@ refaire les calculs. Ses dépendances de déploiement sont dans `app/requirement
 | Étiquetage diagnostic → spécialité | `src/01_etiquetage.py` | PC |
 | Découpage par patient | `src/02_splits.py` | PC |
 | Fiches données au LLM | `src/03_fiches.py` | PC |
-| Génération des textes (mistral-nemo, Ollama) | `notebooks/colab_generation.ipynb` → `src/04_generation.py` | Colab, GPU |
+| Génération des textes (mistral-nemo, Ollama) | `notebooks/03_generation_textes_colab.ipynb` → `src/04_generation.py` | Colab, GPU |
 | Fusion et nettoyage | `src/05_fusion.py` | PC |
 | Normalisation et segments | `src/06_preprocess.py` | PC |
-| Exploration des données | `notebooks/03_preprocessing.ipynb` | PC |
-| Baseline | `notebooks/04_baseline_tfidf.ipynb` | PC |
-| Embeddings gelés | `notebooks/05_embeddings.ipynb` | Colab, GPU |
-| Comparaison des modèles | `notebooks/06_classification.ipynb` | PC |
-| Interprétabilité et erreurs | `notebooks/08_interpretability.ipynb` | PC |
-| Évaluation finale sur le test | `notebooks/07_evaluation.ipynb` | PC |
-| Extension multi-label | `notebooks/colab_generation_multi.ipynb`, puis `notebooks/09_multilabel.ipynb` | Colab, puis PC |
+| Exploration des données | `notebooks/04_exploration_donnees.ipynb` | PC |
+| Baseline | `notebooks/05_baseline_tfidf.ipynb` | PC |
+| Embeddings gelés | `notebooks/06_embeddings_colab.ipynb` | Colab, GPU |
+| Comparaison des modèles | `notebooks/07_comparaison_modeles.ipynb` | PC |
+| Interprétabilité et erreurs | `notebooks/08_interpretation_erreurs.ipynb` | PC |
+| Évaluation finale sur le test | `notebooks/09_evaluation_test.ipynb` | PC |
+| Extension multi-label | `notebooks/10_generation_multilabel_colab.ipynb`, puis `notebooks/11_classification_multilabel.ipynb` | Colab, puis PC |
 
 Les comptes rendus finaux sont versionnés dans `data/final/` : on peut reprendre à `src/06_preprocess.py`
-sans régénérer les textes. Les notebooks 03, 08, 07 et 09 lisent en plus des fichiers intermédiaires
+sans régénérer les textes. Les notebooks 04, 08, 09 et 11 lisent en plus des fichiers intermédiaires
 (`data/raw/`, `data/interim/`) produits par les étapes précédentes. Les graines sont fixées à 42.
 
-`notebooks/01_data_collection.ipynb` (PubMed) et `02_data_exploration.ipynb` sont des essais du début du
-projet, non utilisés dans les résultats.
+`notebooks/01_essai_pubmed.ipynb` et `notebooks/02_essai_synthea.ipynb` sont des essais du début du projet,
+non utilisés dans les résultats. PubMed a été abandonné car 76 % des articles testés (152 sur 200) n'avaient
+aucun terme MeSH, donc pas d'étiquette de spécialité.
 
 ## Résultats
 

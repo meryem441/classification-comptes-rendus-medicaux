@@ -39,4 +39,4 @@ dermatologie) ou trop peu fréquents pour former une classe.
 - Les étiquettes viennent d'un dictionnaire écrit à la main, pas de médecins.
 - Fort déséquilibre : Dentisterie (5045 séjours) contre Oncologie (58 séjours).
   Traité par plafonnement, pondération et regroupement des classes rares
-  (règle fixée sur le train, phases 6 et 7).
+  (règle fixée sur le train).

@@ -1,4 +1,4 @@
-"""Exploration phase 5 : colonnes et bruit des tables patients, séjours, médicaments, actes."""
+"""Exploration : colonnes et bruit des tables patients, séjours, médicaments, actes."""
 import pandas as pd
 
 RAW = "data/raw/csv/"

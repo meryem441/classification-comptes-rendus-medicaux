@@ -1,4 +1,4 @@
-"""Phase 3 : étiquetage diagnostic -> spécialité (dictionnaire explicite)."""
+"""Étiquetage diagnostic -> spécialité (dictionnaire explicite)."""
 import pandas as pd
 from pathlib import Path
 

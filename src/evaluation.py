@@ -1,4 +1,4 @@
-"""Fonctions d'évaluation communes, importées par les notebooks des phases 8, 10 et 12."""
+"""Fonctions d'évaluation communes, importées par les notebooks 05, 07 et 09."""
 import matplotlib.pyplot as plt
 import seaborn as sns
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, top_k_accuracy_score

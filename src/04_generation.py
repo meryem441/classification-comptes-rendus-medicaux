@@ -1,4 +1,4 @@
-"""Phase 6 : génération des comptes rendus (version B) avec un LLM local via Ollama.
+"""Génération des comptes rendus (version B) avec un LLM local via Ollama.
 
 Même script sur PC et sur Google Colab. Exemples :
     python src/04_generation.py --modele qwen2.5:3b --limite 3 --sortie data/interim/test_generation.jsonl

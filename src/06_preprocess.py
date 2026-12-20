@@ -1,8 +1,8 @@
-"""Phase 7 : prétraitement des comptes rendus.
+"""Prétraitement des comptes rendus.
 
 Entrée  : data/final/comptes_rendus.jsonl
 Sorties : data/processed/documents.jsonl  — un compte rendu par ligne (texte normalisé, classe)
-          data/processed/segments.jsonl   — un segment par ligne, pour les encodeurs (phase 9)
+          data/processed/segments.jsonl   — un segment par ligne, pour les encodeurs
 
 1. Normalisation légère : Unicode, apostrophes, espaces. Ni les accents ni les majuscules ne sont retirés.
 2. Classes rares : une spécialité ayant moins de SEUIL_PATIENTS patients DANS LE TRAIN devient « Autres ».

@@ -1,0 +1,86 @@
+\documentclass[12pt,a4paper,oneside]{report}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[english,french]{babel}
+\frenchsetup{og=«,fg=»,StandardLists=true}
+\usepackage[a4paper,margin=2.5cm,headheight=15pt]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs,longtable,array,multirow}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,babel}
+\usepackage[ruled,vlined,linesnumbered,french,onelanguage]{algorithm2e}
+\SetKwInput{KwOut}{Sortie}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage[french,nameinlink]{cleveref}
+\crefname{algocf}{algorithme}{algorithmes}
+\crefname{proposition}{proposition}{propositions}
+
+\graphicspath{{figures/}}
+\addto\captionsfrench{\def\tablename{Tableau}}
+\definecolor{emi}{RGB}{31,78,121}
+\setlength{\parskip}{4pt}
+\renewcommand{\arraystretch}{1.12}
+\captionsetup{font=small,labelfont=bf}
+\numberwithin{equation}{chapter}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\nouppercase{\leftmark}}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newtheorem{proposition}{Proposition}[chapter]
+\theoremstyle{definition}
+\newtheorem{definition}{Définition}[chapter]
+\newtheorem{exemple}{Exemple}[chapter]
+
+\newtcolorbox{retenir}{colback=emi!5,colframe=emi,boxrule=0.6pt,arc=2pt,
+  title=À retenir,fonttitle=\bfseries,left=6pt,right=6pt,top=4pt,bottom=4pt,breakable}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\softmax}{\operatorname{softmax}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\newcommand{\norm}[1]{\left\lVert #1\right\rVert}
+\newcommand{\tfidf}{\textsc{tf-idf}}
+
+\lstset{language=Python,basicstyle=\ttfamily\footnotesize,keywordstyle=\color{emi}\bfseries,
+  commentstyle=\color{gray}\itshape,stringstyle=\color{red!55!black},showstringspaces=false,
+  breaklines=true,frame=single,rulecolor=\color{gray!50},columns=fullflexible,keepspaces=true,
+  aboveskip=8pt,belowskip=8pt,
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {ê}{{\^e}}1 {à}{{\`a}}1 {â}{{\^a}}1 {ç}{{\c c}}1 {î}{{\^i}}1
+           {ô}{{\^o}}1 {û}{{\^u}}1 {ù}{{\`u}}1 {É}{{\'E}}1 {À}{{\`A}}1 {œ}{{\oe}}1 {«}{{\guillemotleft}}1
+           {»}{{\guillemotright}}1 {’}{{'}}1}
+
+\hypersetup{pdftitle={Classification de comptes rendus médicaux},
+  pdfauthor={Meryem Dahbi, Sara Yazzough, Taha Housni}}
+
+\begin{document}
+\input{chapitres/00_garde}
+\input{chapitres/01_contexte}
+\input{chapitres/02_texte}
+\input{chapitres/03_modeles}
+\input{chapitres/04_evaluation}
+\input{chapitres/05_donnees}
+\input{chapitres/06_methode}
+\input{chapitres/07_resultats}
+\input{chapitres/08_interpretation}
+\input{chapitres/09_multilabel}
+\input{chapitres/10_deploiement}
+\input{chapitres/11_discussion}
+\input{chapitres/12_biblio}
+\appendix
+\input{chapitres/13_annexes}
+\end{document}

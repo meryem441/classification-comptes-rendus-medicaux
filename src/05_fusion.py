@@ -1,4 +1,4 @@
-"""Phase 6 (fin) : fusion et nettoyage des fichiers de génération des sessions Colab.
+"""Fusion et nettoyage des fichiers de génération des sessions Colab.
 
 Entrée  : data/raw/generation/  — les fichiers téléchargés depuis le dossier Drive
           (comptes_rendus.jsonl, comptes_rendus_t1.jsonl, comptes_rendus_t2.jsonl et leurs _rejets).

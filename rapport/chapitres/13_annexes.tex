@@ -1,0 +1,133 @@
+\chapter{Dictionnaire diagnostic--spécialité}
+\label{ann-dictionnaire}
+Les 111 diagnostics sont donnés dans la langue de Synthea, l'anglais. La colonne « Nb » indique leur nombre.
+{\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.21\textwidth}r>{\raggedright\arraybackslash}p{0.66\textwidth}@{}}
+\toprule
+Spécialité & Nb & Diagnostics\\\midrule\endhead
+Cardiologie & 9 & Essential hypertension ; Ischemic heart disease ; Chronic congestive heart failure ; Myocardial infarction ; Acute non-ST segment elevation myocardial infarction ; Acute ST segment elevation myocardial infarction ; Atrial fibrillation ; Aortic valve stenosis ; Mitral valve regurgitation\\[3pt]
+Dentisterie & 8 & Gingivitis ; Gingival disease ; Primary dental caries ; Infection of tooth ; Loss of teeth ; Impacted molars ; Alveolitis of jaw ; Resorption of alveolar process due to dental trauma\\[3pt]
+Endocrinologie & 5 & Diabetes mellitus type 2 ; Metabolic syndrome X ; Hyperglycemia ; Hyperlipidemia ; Hypertriglyceridemia\\[3pt]
+Gastro-entérologie & 3 & Polyp of colon ; Recurrent rectal polyp ; Appendicitis\\[3pt]
+Gynécologie-Obstétrique & 8 & Miscarriage in first trimester ; Miscarriage in second trimester ; Complete miscarriage ; Blighted ovum ; Tubal pregnancy ; Fetus with chromosomal abnormality ; Eclampsia in pregnancy ; Pre-eclampsia\\[3pt]
+Hématologie & 1 & Anemia\\[3pt]
+Neurologie & 12 & Seizure disorder ; Epilepsy ; Chronic intractable migraine without aura ; Transformed migraine ; Cerebrovascular accident ; Alzheimer's disease ; Familial Alzheimer's disease of early onset ; Neuropathy due to type 2 diabetes mellitus ; Concussion injury of brain ; Concussion with no loss of consciousness ; Concussion with loss of consciousness ; Traumatic or nontraumatic brain injury\\[3pt]
+Néphrologie & 8 & Chronic kidney disease stage 1 ; Chronic kidney disease stage 2 ; Chronic kidney disease stage 3 ; Chronic kidney disease stage 4 ; End-stage renal disease ; Disorder of kidney due to diabetes mellitus ; Microalbuminuria due to type 2 diabetes mellitus ; Proteinuria due to type 2 diabetes mellitus\\[3pt]
+ORL & 10 & Viral sinusitis ; Acute viral pharyngitis ; Chronic sinusitis ; Otitis media ; Streptococcal sore throat ; Acute bacterial sinusitis ; Sinusitis ; Perennial allergic rhinitis ; Perennial allergic rhinitis with seasonal variation ; Seasonal allergic rhinitis\\[3pt]
+Oncologie & 5 & Malignant neoplasm of breast ; Neoplasm of prostate ; Carcinoma in situ of prostate ; Metastatic malignant neoplasm to prostate ; Overlapping malignant neoplasm of colon\\[3pt]
+Pneumologie & 9 & Acute bronchitis ; Asthma ; Childhood asthma ; Obstructive sleep apnea syndrome ; Sleep apnea ; Pneumonia ; Chronic obstructive bronchitis ; Pulmonary emphysema ; Disease caused by severe acute respiratory syndrome coronavirus 2\\[3pt]
+Psychiatrie & 2 & Dependent drug abuse ; Child attention deficit disorder\\[3pt]
+Rhumatologie & 5 & Osteoarthritis of knee ; Osteoarthritis of hip ; Osteoporosis ; Localized primary osteoarthritis of the hand ; Fibromyalgia\\[3pt]
+Traumatologie-Orthopédie & 24 & Fracture of bone ; Fracture of forearm ; Fracture of clavicle ; Fracture of ankle ; Fracture subluxation of wrist ; Fracture of rib ; Closed fracture of hip ; Osteoporotic fracture of bone ; Sprain of ankle ; Sprain of wrist ; Injury of knee ; Injury of tendon of the rotator cuff of shoulder ; Injury of medial collateral ligament of knee ; Injury of anterior cruciate ligament ; Rupture of patellar tendon ; Laceration - injury ; Facial laceration ; Laceration of foot ; Laceration of forearm ; Laceration of thigh ; Laceration of hand ; Injury of neck ; Whiplash injury to neck ; Adolescent idiopathic scoliosis\\[3pt]
+Urologie & 2 & Acute infective cystitis ; Recurrent urinary tract infection\\[3pt]
+\bottomrule
+\end{longtable}}
+
+\chapter{Consigne donnée au modèle de langue}
+\label{ann-consigne}
+Le premier paragraphe est le message système. Les mots entre accolades sont remplacés par les valeurs de la fiche.
+\begin{lstlisting}[language={},basicstyle=\ttfamily\scriptsize]
+Tu es un médecin français. Tu rédiges des comptes rendus cliniques réalistes, en français correct, dans un style médical sobre et précis.
+
+Rédige le compte rendu de ce séjour à partir de la fiche ci-dessous.
+
+Fiche du séjour :
+- Patient : {sexe}, {age} ans
+- Type de séjour : {type_sejour}
+- Médicaments prescrits : {medicaments}
+- Actes réalisés : {actes}
+- Diagnostic (CONFIDENTIEL, à ne jamais écrire) : {diagnostics}
+
+Règles obligatoires :
+1. N'écris JAMAIS le diagnostic, ni en français ni en anglais, ni un synonyme, ni une paraphrase, ni une abréviation.
+2. N'écris JAMAIS le nom d'une spécialité médicale ni d'un spécialiste.
+3. N'invente AUCUNE autre maladie : les antécédents se limitent au mode de vie, aux allergies et aux antécédents familiaux, sans nom de maladie.
+4. Le motif de consultation décrit ce que ressent ou présente le patient (symptômes, plaintes), jamais une maladie.
+5. L'examen clinique décrit des signes observés cohérents avec le diagnostic, sans conclusion diagnostique.
+   Pour un examen complémentaire (radiographie, analyse...), indique qu'il a été réalisé, sans en donner le résultat.
+6. Écris uniquement en français, sans aucun mot anglais. Traduis les médicaments et les actes (ex. « Amoxicillin 250 MG Oral Tablet » -> « amoxicilline 250 mg en comprimé »), et mentionne-les tous s'il y en a.
+7. Structure, avec ces cinq intitulés : Motif de consultation, Antécédents, Examen clinique, Traitement, Conduite à tenir.
+8. Entre 120 et 200 mots. Pas de titre, pas de phrase d'introduction, pas de signature, pas de mise en forme Markdown.
+\end{lstlisting}
+
+Quand le contrôle échoue, le message suivant demande une correction :
+\begin{lstlisting}[language={},basicstyle=\ttfamily\scriptsize]
+Ton texte contient des mots interdits : {termes}. Réécris le compte rendu complet sans ces mots, sans leurs synonymes ni leurs dérivés, en respectant toutes les règles. Donne uniquement le texte.
+\end{lstlisting}
+
+\chapter{Reproduire les expériences}
+\label{ann-reproduire}
+\section{Installation}
+\begin{lstlisting}[language={}]
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+\end{lstlisting}
+
+\section{Ordre d'exécution}
+{\footnotesize
+\begin{longtable}{@{}p{0.25\textwidth}p{0.555\textwidth}l@{}}
+\toprule
+Étape & Fichier & Lieu\\\midrule\endhead
+Essai avec PubMed (abandonné) & \texttt{notebooks/01\_essai\_pubmed.ipynb} & PC\\
+Premier essai avec Synthea & \texttt{notebooks/02\_essai\_synthea.ipynb} & PC\\
+Simulation des patients & \texttt{src/00\_generation\_synthea.py} & PC\\
+Étiquetage & \texttt{src/01\_etiquetage.py} & PC\\
+Découpage par patient & \texttt{src/02\_splits.py} & PC\\
+Fiches pour le modèle de langue & \texttt{src/03\_fiches.py} & PC\\
+Génération des textes & \texttt{notebooks/03\_generation\_textes\_colab.ipynb} & Colab\\
+Fusion et nettoyage & \texttt{src/05\_fusion.py} & PC\\
+Normalisation et segments & \texttt{src/06\_preprocess.py} & PC\\
+Exploration & \texttt{notebooks/04\_exploration\_donnees.ipynb} & PC\\
+Baseline & \texttt{notebooks/05\_baseline\_tfidf.ipynb} & PC\\
+Embeddings & \texttt{notebooks/06\_embeddings\_colab.ipynb} & Colab\\
+Comparaison des modèles & \texttt{notebooks/07\_comparaison\_modeles.ipynb} & PC\\
+Interprétation, effet de l'ACP & \texttt{notebooks/08\_interpretation\_erreurs.ipynb} & PC\\
+Évaluation finale & \texttt{notebooks/09\_evaluation\_test.ipynb} & PC\\
+Textes multi-spécialités & \texttt{notebooks/10\_generation\_multilabel\_colab.ipynb} & Colab\\
+Extension multi-label & \texttt{notebooks/11\_classification\_multilabel.ipynb} & PC\\
+Application & \texttt{app/app.py} & PC, en ligne\\
+\bottomrule
+\end{longtable}}
+Les comptes rendus finaux sont dans le dossier \texttt{data/final/} du dépôt. On peut donc refaire la préparation et les modèles sans régénérer les textes.
+
+\section{Fonctions d'évaluation communes}
+Le même fichier, \texttt{src/evaluation.py}, évalue tous les modèles, pour garantir des scores comparables.
+\begin{lstlisting}
+def calculer_scores(model, x, y):
+    y_pred = model.predict(x)
+    # Le SVM ne donne pas de probabilités : ses scores de décision suffisent
+    proba = (model.predict_proba(x) if hasattr(model, "predict_proba")
+             else model.decision_function(x))
+    return {
+        "accuracy": accuracy_score(y, y_pred),
+        "f1_macro": f1_score(y, y_pred, average="macro"),
+        "f1_pondere": f1_score(y, y_pred, average="weighted"),
+        "top3_accuracy": top_k_accuracy_score(y, proba, k=3,
+                                              labels=model.classes_),
+    }
+\end{lstlisting}
+
+\section{Bootstrap groupé par patient}
+\begin{lstlisting}
+lignes_patient = [np.flatnonzero(test["patient"] == p)
+                  for p in test["patient"].unique()]
+
+def bootstrap_f1(predictions, n=2000):
+    rng = np.random.default_rng(42)
+    f1 = np.zeros((n, len(predictions)))
+    for b in range(n):
+        tirage = rng.integers(len(lignes_patient), size=len(lignes_patient))
+        i = np.concatenate([lignes_patient[k] for k in tirage])
+        f1[b] = [f1_score(y_test[i], p[i], labels=np.unique(y_test[i]),
+                          average="macro", zero_division=0)
+                 for p in predictions]
+    return f1
+\end{lstlisting}
+
+\chapter{Matrice de confusion du modèle à base d'embeddings}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.86\textwidth]{classification_confusion}
+\caption{Régression logistique sur bge-m3, validation. Les confusions entre Cardiologie, Endocrinologie et Néphrologie sont plus nombreuses que pour la baseline (\cref{fig-confbaseline}).}
+\end{figure}

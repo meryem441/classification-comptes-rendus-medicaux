@@ -1,0 +1,221 @@
+\chapter{Construction et exploration du corpus}
+\label{chap-donnees}
+
+Le corpus n'existait pas : le construire a été la partie la plus longue du projet. Ce chapitre décrit chaque étape, des patients simulés aux textes prêts pour l'apprentissage, avec les problèmes rencontrés et leur solution.
+
+\section{Simuler des patients avec Synthea}
+Synthea~\cite{synthea} est un simulateur ouvert de dossiers médicaux. Il fait vivre des patients fictifs de la naissance à la mort, selon des modules qui décrivent l'apparition et le suivi des maladies. Nous l'avons lancé avec 1\,000 patients vivants demandés et la graine 42 :
+
+\begin{lstlisting}[language={}]
+java -jar synthea-with-dependencies.jar -p 1000 -s 42
+     --exporter.csv.export=true --exporter.fhir.export=false
+\end{lstlisting}
+
+Synthea ajoute les patients décédés pendant la simulation, d'où un total de 1\,140 patients (574 femmes et 566 hommes). Les tables utilisées contiennent 68\,988 séjours et 42\,900 lignes de diagnostics et de constats, sans valeur manquante dans les colonnes retenues. La majorité des séjours sont des consultations ambulatoires (38\,294) ou des bilans de santé (13\,771) ; les hospitalisations sont rares (840).
+
+\section{Étiqueter les séjours}
+\subsection{Un dictionnaire explicite}
+Synthea ne donne pas de spécialité. Beaucoup de lignes de la table des diagnostics ne sont d'ailleurs pas des maladies : les plus fréquentes sont « Medication review due », « Stress » ou « Full-time employment ». Nous n'utilisons que les lignes marquées \texttt{(disorder)}, soit 13\,628 lignes.
+
+Un dictionnaire écrit à la main associe 111 diagnostics à 15 spécialités (annexe~\ref{ann-dictionnaire}). Il couvre 13\,123 de ces lignes, soit 96,3\,\%. Les diagnostics ambigus, comme une overdose, un sepsis ou une brûlure, sont volontairement ignorés : une étiquette douteuse est pire qu'un séjour sans étiquette.
+
+\begin{algorithm}[H]
+\caption{Étiquetage d'un séjour}
+\KwIn{diagnostics du séjour, dictionnaire $\mathcal{D}$ : diagnostic $\to$ spécialité}
+$E\leftarrow\emptyset$\;
+\ForEach{diagnostic $d$ marqué \texttt{(disorder)}}{
+  \lIf{$d\in\mathcal{D}$}{$E\leftarrow E\cup\{\mathcal{D}(d)\}$}
+}
+\lIf{$|E|=0$}{ignorer le séjour}
+\lElseIf{$|E|=1$}{séjour à une spécialité (tâche principale)}
+\lElse{séjour à plusieurs spécialités (extension multi-label)}
+\end{algorithm}
+
+On obtient \textbf{11\,433 séjours à une seule spécialité} et 269 séjours à plusieurs spécialités, réservés au \cref{chap-multilabel}.
+
+\subsection{Des choix à assumer}
+Certains diagnostics pourraient relever de deux spécialités. Nous avons tranché avec une règle constante : privilégier l'organe où la maladie se manifeste.
+
+\begin{table}[H]
+\centering\small
+\caption{Principaux choix discutables du dictionnaire.}
+\begin{tabular}{@{}p{0.34\textwidth}p{0.2\textwidth}p{0.38\textwidth}@{}}
+\toprule
+Diagnostic & Choix & Raison\\\midrule
+Hyperlipidémie, hypertriglycéridémie & Endocrinologie & trouble du métabolisme ; pourrait relever de la cardiologie\\
+Atteintes rénales du diabète & Néphrologie & la manifestation est rénale\\
+Neuropathie du diabète & Neurologie & la manifestation est neurologique\\
+Commotions cérébrales & Neurologie & pourrait relever de la traumatologie\\
+Rhinites allergiques & ORL & l'allergologie n'est pas une classe du projet\\
+COVID-19 & Pneumologie & atteinte surtout respiratoire\\
+Cancer de la prostate & Oncologie & on suit la nature de la maladie\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Découper par patient, avant tout}
+Les 1\,120 patients ayant au moins un séjour étiqueté sont répartis au hasard : 784 pour l'entraînement (70\,\%), 168 pour la validation (15\,\%) et 168 pour le test (15\,\%). Le tirage utilise \texttt{GroupShuffleSplit} avec la graine 42. Ce découpage a lieu avant la génération des textes. Les séjours à plusieurs spécialités suivent la même répartition, pour que l'extension respecte elle aussi la séparation des patients.
+
+\section{Faire écrire les comptes rendus par un modèle de langue}
+\subsection{La fiche donnée au modèle}
+Pour chaque séjour, le modèle reçoit l'âge, le sexe, le type de séjour, les médicaments, les actes et le diagnostic. Les actes administratifs (questionnaires, orientations, bilans de médication) sont retirés : ils représentaient 82\,684 lignes sur 190\,928.
+
+La table des séjours contient une colonne \texttt{REASONDESCRIPTION} qui nomme la maladie. Elle n'est jamais lue par le programme.
+
+Le diagnostic, lui, est fourni avec la mention « confidentiel, à ne jamais écrire ». Sans lui, le modèle ne pourrait pas inventer des symptômes cohérents et le texte n'aurait aucun lien avec l'étiquette. La consigne demande de décrire des symptômes et des signes, sans nom de maladie ni de spécialité, en 120 à 200 mots et en cinq rubriques : motif de consultation, antécédents, examen clinique, traitement, conduite à tenir. Elle est reproduite à l'annexe~\ref{ann-consigne}.
+
+\subsection{Choix du modèle et exécution}
+Nous avons comparé deux modèles ouverts, \texttt{mistral-nemo} et \texttt{qwen2.5:7b}, sur quinze séjours identiques, puis retenu \texttt{mistral-nemo}. Il est exécuté avec l'outil Ollama, sans appel à un service payant, sur un processeur graphique T4 de Google Colab. La température est de 0,7.
+
+Pour limiter le déséquilibre et le temps de calcul, nous avons sélectionné au plus 200 séjours par spécialité, soit 2\,450 séjours. La génération a demandé environ 20 secondes par séjour et 13,6 heures de calcul au total, réparties entre plusieurs sessions. Chaque texte est enregistré dès qu'il est produit, et un séjour déjà traité est ignoré au redémarrage : une coupure ne fait donc perdre que le texte en cours.
+
+\subsection{Le filtre anti-fuite}
+\label{sec-filtre}
+Demander à un modèle de ne pas écrire un mot ne garantit pas qu'il obéisse. Un filtre contrôle donc chaque texte. Pour chaque spécialité, une liste d'expressions régulières couvre les noms de maladies en français et en anglais, les synonymes, les abréviations, certaines paraphrases et le nom de la spécialité. Par exemple, « infection aiguë de la gorge » est reconnue comme une paraphrase. La comparaison ignore les accents et les majuscules.
+
+Deux situations sont distinguées :
+\begin{itemize}
+\item la \textbf{fuite} : le texte nomme une maladie ou un terme de \emph{sa propre} spécialité ;
+\item la \textbf{pollution} : il nomme une maladie d'une \emph{autre} spécialité, inventée par le modèle.
+\end{itemize}
+
+\begin{algorithm}[H]
+\caption{Génération d'un compte rendu avec contrôle}
+\label{algo-generation}
+\KwIn{fiche du séjour, spécialité $s$, 3 essais au maximum}
+message $\leftarrow$ consigne remplie avec la fiche\;
+\For{essai $e=0,1,2$}{
+  texte $\leftarrow$ modèle(message, température 0,7, graine $42+e$)\;
+  \If{la réponse est interrompue}{recommencer depuis la consigne initiale}
+  chercher dans le texte les termes interdits\;
+  \lIf{aucun problème et au moins 80 mots}{\Return{texte accepté}}
+  ajouter au message le texte et la liste exacte des termes à retirer\;
+}
+\lIf{le dernier texte contient une fuite}{le rejeter}
+\lElse{le garder, en signalant la pollution éventuelle}
+\end{algorithm}
+
+Le filtre s'est révélé indispensable : 984 essais contenaient une fuite et 277 une pollution. Seuls 55,8\,\% des séjours ont été acceptés au premier essai. Au final, 45 séjours sur 2\,450 (1,8\,\%) ont été rejetés. Parmi eux, 26 relèvent de la Neurologie, en grande partie parce que l'expression courante « examen neurologique » contient le nom de la spécialité.
+
+\section{Nettoyer les textes}
+\label{sec-nettoyage}
+La relecture des textes acceptés a révélé des défauts que le filtre ne cherchait pas. Les 2\,405 textes ont donc été nettoyés.
+
+\begin{table}[H]
+\centering\small
+\caption{Textes écartés au nettoyage.}
+\label{tab-nettoyage}
+\begin{tabular}{@{}lrp{0.56\textwidth}@{}}
+\toprule
+Motif & Nombre & Description\\\midrule
+Copie & 163 & texte identique à celui d'un autre séjour\\
+Inachevé & 138 & dernière phrase sans ponctuation finale\\
+Boucle & 29 & répétition sans fin du mot anglais « known »\\
+Caractères étrangers & 13 & caractères d'un autre alphabet\\
+Trop court ou coupé & 5 & moins de 80 mots ou longueur maximale atteinte\\\midrule
+Total & 348 & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Les copies, un risque de fuite discret.} Deux patients du même âge, du même sexe et avec le même diagnostic peuvent avoir des fiches identiques. Comme la graine est fixe, le modèle écrit alors exactement le même texte. Sans contrôle, un texte du test aurait pu se trouver mot pour mot dans l'entraînement, alors que les patients sont différents. Nous gardons un seul exemplaire, de préférence celui du test, puis celui de la validation : c'est l'entraînement qui perd ses copies.
+
+\paragraph{Les textes inachevés.} Notre premier contrôle se fiait au signal de fin envoyé par Ollama et n'en trouvait que deux. La vérification de la ponctuation finale en a révélé bien davantage. Ils étaient concentrés dans certaines classes, notamment la Cardiologie : les garder aurait donné au modèle un indice sans rapport avec la médecine.
+
+\begin{table}[H]
+\centering\small
+\caption{Des séjours simulés au corpus final.}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Étape & Nombre\\\midrule
+Séjours produits par Synthea & 68\,988\\
+Séjours avec une seule spécialité & 11\,433\\
+Séjours sélectionnés (200 au plus par spécialité) & 2\,450\\
+Textes sans fuite & 2\,405\\
+\textbf{Textes gardés après nettoyage} & \textbf{2\,057}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Exploration du corpus final}
+\subsection{Répartition des classes}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{exploration_classes}
+\caption{Séjours étiquetés avant la sélection (à gauche) et comptes rendus gardés (à droite).}
+\label{fig-classes}
+\end{figure}
+Avant la sélection, la Dentisterie compte 5\,045 séjours et l'Oncologie 58, soit un rapport de 87. Le plafond de 200 ramène ce rapport à 4,4 dans l'entraînement. Un déséquilibre demeure donc, ce qui justifie le F1 macro et la pondération des classes.
+
+\begin{table}[H]
+\centering\small
+\caption{Nombre de comptes rendus par spécialité et par sous-ensemble.}
+\label{tab-effectifs}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Spécialité & Entraînement & Validation & Test & Total\\\midrule
+Cardiologie & 97 & 21 & 30 & 148\\
+Dentisterie & 125 & 36 & 26 & 187\\
+Endocrinologie & 113 & 39 & 24 & 176\\
+Gastro-entérologie & 60 & 10 & 16 & 86\\
+Gynécologie-Obstétrique & 63 & 14 & 18 & 95\\
+Hématologie & 87 & 31 & 24 & 142\\
+Neurologie & 105 & 21 & 23 & 149\\
+Néphrologie & 124 & 42 & 17 & 183\\
+ORL & 112 & 27 & 41 & 180\\
+Oncologie & 30 & 14 & 8 & 52\\
+Pneumologie & 118 & 35 & 28 & 181\\
+Psychiatrie & 35 & 11 & 14 & 60\\
+Rhumatologie & 68 & 20 & 15 & 103\\
+Traumatologie-Orthopédie & 133 & 32 & 22 & 187\\
+Urologie & 85 & 22 & 21 & 128\\\midrule
+\textbf{Textes} & \textbf{1\,355} & \textbf{375} & \textbf{327} & \textbf{2\,057}\\
+\textbf{Patients} & \textbf{559} & \textbf{136} & \textbf{140} & \textbf{835}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Longueur des textes}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{exploration_longueurs}
+\caption{Longueur des comptes rendus de l'entraînement, en mots.}
+\end{figure}
+Les textes d'entraînement font en moyenne 171 mots, avec un minimum de 84 et un maximum de 305. Les médianes vont de 145 mots en Hématologie à 187,5 en Rhumatologie. Les distributions se recouvrent largement : la longueur seule ne permet pas de reconnaître une spécialité.
+
+\subsection{Des fiches souvent pauvres}
+Dans l'entraînement, \textbf{44\,\% des textes viennent d'une fiche sans médicament ni acte}. Cette part varie beaucoup : 86\,\% en Psychiatrie, 80\,\% en Hématologie, mais 6\,\% en Traumatologie et en Gynécologie. Pour ces séjours, le modèle de langue n'avait que l'âge, le sexe, le type de séjour et un diagnostic qu'il devait taire. Le texte est alors parfois vague, du type « se présente pour une consultation de suivi et un bilan de santé », sans symptôme. Même un médecin ne pourrait pas toujours retrouver la spécialité.
+
+\subsection{Un exemple commenté}
+\begin{tcolorbox}[colback=gray!5,colframe=gray!60,boxrule=0.5pt,arc=2pt,breakable,fontupper=\small]
+\textbf{Motif de consultation :} La patiente, une fille de neuf ans, est venue aux urgences pour une douleur à la cheville droite apparue suite à une chute pendant une activité physique.\\
+\textbf{Antécédents :} La patiente n'a pas d'antécédents médicaux connus ni de maladies chroniques. Elle ne présente pas d'allergies connues. Elle pratique régulièrement des activités physiques et a un mode de vie sain.\\
+\textbf{Examen clinique :} À l'examen, la cheville droite de la patiente présente un œdème et une douleur à la palpation. La mobilité de la cheville est réduite. La patiente présente une boiterie légère. Une radiographie de la cheville a été réalisée.\\
+\textbf{Traitement :} De l'acétaminophène sous forme de comprimé à croquer dosé à 160 mg a été prescrit pour soulager la douleur.\\
+\textbf{Conduite à tenir :} La patiente sera suivie régulièrement pour surveiller l'évolution de sa douleur et de son œdème. Une réévaluation sera nécessaire si la douleur persiste ou s'aggrave.
+\end{tcolorbox}
+Ce texte vient d'une entorse de la cheville (\emph{Sprain of ankle}), donc de la Traumatologie. Le mot « entorse » n'apparaît pas, mais la chute, la douleur et la mobilité réduite orientent clairement. C'est le comportement recherché. Les textes ne sont pas tous aussi bons : certains contiennent des contradictions, par exemple une toux décrite comme sèche dans le motif puis productive à l'examen, ou un mot anglais isolé.
+
+\section{Préparer les textes}
+La préparation est volontairement légère :
+\begin{enumerate}
+\item \textbf{Normalisation} : forme Unicode unique, apostrophes et espaces homogènes. Les accents et les majuscules sont gardés, car les encodeurs s'en servent.
+\item \textbf{Classes rares} : une classe de moins de 20 patients dans l'entraînement aurait été regroupée dans « Autres ». Aucune n'est dans ce cas ; la plus petite, l'Oncologie, a 29 patients. Le seuil a été fixé avant tout entraînement.
+\item \textbf{Segmentation} : un texte trop long est coupé entre deux phrases en segments d'au plus 480 tokens. La longueur est la plus grande des quatre encodeurs, pour que tous reçoivent les mêmes segments et qu'aucun ne tronque un texte.
+\end{enumerate}
+
+\begin{algorithm}[H]
+\caption{Segmentation équilibrée d'un texte}
+\KwIn{texte, longueur maximale $M=480$, tokenizers des encodeurs}
+\lIf{la longueur du texte est au plus $M$ pour tous les tokenizers}{\Return{[texte]}}
+couper le texte en phrases de longueurs $\ell_1,\dots,\ell_r$ ; $\ell\leftarrow\sum_i\ell_i$\;
+\For{$S=2,3,\dots$}{
+  affecter chaque phrase au segment $\big\lfloor S\,(\ell_1+\dots+\ell_{i-1}+\ell_i/2)/\ell\big\rfloor$\;
+  \lIf{tous les segments ont au plus $M$ tokens}{\Return{les segments}}
+}
+\end{algorithm}
+Sur 2\,057 comptes rendus, 1\,935 tiennent en un segment et 122 en deux, soit 2\,179 segments.
+
+\begin{retenir}
+Trois contrôles automatiques sont faits sur le corpus final : aucun patient n'est dans deux sous-ensembles, aucun texte n'est en double, et le filtre ne détecte aucune fuite.
+\end{retenir}

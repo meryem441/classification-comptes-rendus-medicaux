@@ -1,0 +1,171 @@
+\chapter{Théorie : évaluer, réduire, interpréter}
+\label{chap-evaluation}
+
+\section{Mesures de performance}
+\subsection{Précision, rappel et F1}
+Pour une classe $k$, vue comme un problème « $k$ contre le reste »,
+\[
+\text{Précision}_k=\frac{VP_k}{VP_k+FP_k},\qquad \text{Rappel}_k=\frac{VP_k}{VP_k+FN_k},
+\]
+et le F1 est leur moyenne harmonique :
+\begin{equation}
+F1_k=\frac{2\,\text{Précision}_k\,\text{Rappel}_k}{\text{Précision}_k+\text{Rappel}_k}=\frac{2VP_k}{2VP_k+FP_k+FN_k}.
+\label{eq-f1}
+\end{equation}
+La moyenne harmonique est proche de la plus petite des deux valeurs : une précision de 1 et un rappel de 0,1 donnent $F1\approx0{,}18$, et non 0,55 comme une moyenne arithmétique.
+
+\subsection{F1 macro et F1 pondéré}
+Avec plusieurs classes, il faut résumer $K$ valeurs :
+\begin{equation}
+F1_{\text{macro}}=\frac1K\sum_{k=1}^{K}F1_k,\qquad F1_{\text{pondéré}}=\sum_{k=1}^{K}\frac{n_k}{n}F1_k .
+\end{equation}
+Le F1 macro donne le même poids à chaque spécialité, même rare ; c'est notre métrique principale. Le F1 pondéré et l'accuracy reflètent surtout les classes fréquentes.
+
+\begin{exemple}
+Deux classes ont 90 et 10 textes. Un modèle qui répond toujours « classe 1 » a une accuracy de 0,90. On a $F1_1=\frac{2\times90}{2\times90+10}\approx0{,}947$ et $F1_2=0$. Le F1 pondéré vaut 0,85 et le F1 macro 0,47 : seul le second révèle que la classe rare est ignorée.
+\end{exemple}
+
+\subsection{Top-3 accuracy}
+Soit $R_i$ l'ensemble des trois classes de plus forte probabilité pour le texte $i$ :
+\begin{equation}
+\text{Top-3}=\frac1n\sum_{i=1}^n\mathbf{1}[y_i\in R_i].
+\end{equation}
+Cette mesure correspond à un usage d'assistance, où une personne choisit parmi trois propositions. Pour un tirage au hasard, elle vaudrait $3/15=0{,}2$.
+
+\section{Validation croisée et données groupées}
+\subsection{Rappel}
+La validation croisée à $k$ plis découpe l'entraînement en $k$ parties ; chacune sert une fois à évaluer un modèle appris sur les autres. La moyenne des scores estime la performance, et leur écart-type donne une idée de sa stabilité. La version \emph{stratifiée} garde les proportions des classes dans chaque pli.
+
+\subsection{Pourquoi grouper par patient}
+\label{sec-groupes}
+La validation croisée suppose des observations indépendantes. Ici, un patient a en moyenne 2,4 textes dans l'entraînement. Ses textes partagent l'âge, le sexe, les traitements et souvent la maladie. Si l'un est dans l'entraînement et l'autre dans l'évaluation, le modèle peut reconnaître \emph{le patient} au lieu d'apprendre la spécialité.
+
+Modélisons cette dépendance. Supposons que le résultat $e_i$ (1 si le texte $i$ est bien classé) ait une variance $\sigma^2$ et que deux textes d'un même patient aient une corrélation $\rho$. Pour $n$ textes répartis en groupes de taille $m$, la variance de la moyenne est
+\begin{equation}
+\Var(\bar e)=\frac{1}{n^2}\Big[n\sigma^2+n(m-1)\rho\sigma^2\Big]=\frac{\sigma^2}{n}\big[1+(m-1)\rho\big].
+\label{eq-deff}
+\end{equation}
+Le facteur entre crochets est l'\emph{effet de grappe}. Avec $m=2{,}3$ et $\rho=0{,}5$, il vaut 1,65 : 327 textes apportent autant d'information que 198 textes indépendants. Ignorer les groupes a donc deux effets : une performance surestimée et un intervalle de confiance trop étroit.
+
+La solution est d'imposer que tous les textes d'un patient soient dans le même pli. \texttt{StratifiedGroupKFold} cherche une répartition qui respecte cette contrainte tout en gardant des proportions de classes voisines. La contrainte de groupe est toujours respectée ; la stratification l'est au mieux.
+
+\begin{algorithm}[H]
+\caption{Répartition stratifiée et groupée en $k$ plis}
+\KwIn{étiquettes $y$, patients $g$, nombre de plis $k$}
+pour chaque patient, compter ses textes par classe : $c_g\in\mathbb{N}^K$\;
+mélanger les patients, puis les trier par variance de $c_g$ décroissante\;
+\ForEach{patient $g$}{
+  \For{chaque pli $f=1,\dots,k$}{
+    calculer l'écart-type entre plis des proportions de chaque classe si $g$ allait dans $f$\;
+  }
+  placer $g$ dans le pli qui donne l'écart-type moyen le plus faible\;
+}
+\end{algorithm}
+
+\subsection{Recherche d'hyperparamètres sans fuite}
+\begin{algorithm}[H]
+\caption{Recherche sur grille avec validation croisée groupée}
+\label{algo-grid}
+\KwIn{entraînement $D$, grille $\Theta$, plis $(D_1,\dots,D_k)$ groupés par patient}
+\ForEach{$\theta\in\Theta$}{
+  \For{$f=1$ \KwTo $k$}{
+    apprendre \emph{toute la chaîne} (\tfidf{} ou standardisation, puis modèle) sur $D\setminus D_f$ avec $\theta$\;
+    $s_{\theta,f}\leftarrow F1_{\text{macro}}$ sur $D_f$\;
+  }
+  $\bar s_\theta\leftarrow\frac1k\sum_fs_{\theta,f}$\;
+}
+$\theta^*\leftarrow\argmax_\theta\bar s_\theta$\;
+réentraîner la chaîne sur $D$ entier avec $\theta^*$\;
+\Return{le modèle et $\theta^*$}\;
+\end{algorithm}
+Le point essentiel est la ligne 3 : si l'idf ou la moyenne était calculé avant le découpage, chaque pli d'évaluation influencerait son propre entraînement. L'objet \texttt{Pipeline} de scikit-learn garantit cet ordre.
+
+\paragraph{Biais de sélection.} Le meilleur score d'une grille est légèrement optimiste, car le maximum de plusieurs estimations bruitées surestime le vrai maximum : $\E[\max_\theta\bar s_\theta]\geq\max_\theta\E[\bar s_\theta]$, par l'inégalité de Jensen appliquée à la fonction convexe $\max$. D'où la nécessité d'un jeu de test, regardé une seule fois~\cite{cawley}.
+
+\section{Intervalle de confiance par bootstrap}
+\label{sec-bootstrap}
+Il n'existe pas de formule simple pour la variance d'un F1 macro. Le bootstrap~\cite{efron} l'estime par simulation : on tire avec remise dans l'échantillon observé, comme si c'était la population, et l'on recalcule la statistique un grand nombre de fois. Comme nos textes sont groupés, nous tirons des \emph{patients} et non des textes.
+
+\begin{algorithm}[H]
+\caption{Bootstrap groupé par patient}
+\label{algo-bootstrap}
+\KwIn{vraies classes $y$, prédictions $\hat y$, patients $g$, nombre de tirages $B=2000$}
+$\mathcal{G}\leftarrow$ ensemble des patients\;
+\For{$b=1$ \KwTo $B$}{
+  tirer $|\mathcal{G}|$ patients avec remise dans $\mathcal{G}$\;
+  $I_b\leftarrow$ tous les textes des patients tirés (répétés si le patient l'est)\;
+  $s_b\leftarrow F1_{\text{macro}}(y_{I_b},\hat y_{I_b})$\;
+}
+\Return{les quantiles à 2,5\,\% et 97,5\,\% de $(s_1,\dots,s_B)$}\;
+\end{algorithm}
+Pour comparer deux modèles $A$ et $B$, on calcule l'\emph{écart} des scores sur chaque tirage, avec les mêmes patients pour les deux. Cette comparaison appariée élimine la variabilité commune : un patient difficile l'est souvent pour les deux modèles. Si l'intervalle de l'écart contient 0, on ne peut pas conclure que l'un est meilleur.
+
+Dans un tirage, une classe rare peut être absente. Le F1 macro est alors calculé sur les classes présentes.
+
+\section{Réduction de dimension}
+\subsection{Analyse en composantes principales}
+L'ACP cherche des directions orthogonales de variance maximale. Pour des données centrées et réduites $X\in\R^{n\times p}$, ce sont les vecteurs propres $u_1,u_2,\dots$ de la matrice de corrélation $R=\frac1nX^\top X$ ; la variance portée par $u_k$ est la valeur propre $\lambda_k$. On choisit le nombre de composantes par la variance cumulée $\sum_{k\leq q}\lambda_k/\sum_k\lambda_k$.
+
+\subsection{UMAP}
+L'ACP est linéaire : deux composantes ne suffisent pas à montrer des groupes disposés de façon complexe. UMAP~\cite{umap} cherche une carte en deux dimensions qui respecte les \emph{voisinages}.
+
+\paragraph{Étape 1 : un graphe de voisinage.} Pour chaque point $x_i$, on prend ses $k$ plus proches voisins et l'on pose
+\begin{equation}
+p_{j|i}=\exp\!\left(-\frac{\max(0,\,d(x_i,x_j)-\rho_i)}{\sigma_i}\right),
+\end{equation}
+où $\rho_i$ est la distance au plus proche voisin, et $\sigma_i$ est choisi pour que $\sum_jp_{j|i}=\log_2k$. Chaque point a ainsi sa propre échelle, ce qui compense les différences de densité. On symétrise par $p_{ij}=p_{j|i}+p_{i|j}-p_{j|i}p_{i|j}$ : c'est la probabilité que l'un au moins des deux liens existe, s'ils sont indépendants.
+
+\paragraph{Étape 2 : une carte fidèle.} Dans le plan, la proximité de $y_i$ et $y_j$ est mesurée par
+\[
+q_{ij}=\big(1+a\norm{y_i-y_j}^{2b}\big)^{-1},
+\]
+où $a$ et $b$ dépendent du paramètre \texttt{min\_dist}. On minimise l'entropie croisée entre les deux graphes par descente de gradient stochastique :
+\begin{equation}
+\sum_{i<j}\left[p_{ij}\ln\frac{p_{ij}}{q_{ij}}+(1-p_{ij})\ln\frac{1-p_{ij}}{1-q_{ij}}\right].
+\end{equation}
+Le premier terme rapproche les voisins, le second éloigne les autres.
+
+\begin{retenir}
+Une carte UMAP se lit avec prudence. La proximité locale a un sens, mais la distance entre deux groupes éloignés, leur taille et leur orientation n'en ont pas. Nous ne l'utilisons que pour visualiser.
+\end{retenir}
+
+\section{Expliquer une décision : SHAP}
+\label{sec-shap}
+SHAP attribue à chaque variable une contribution à une prédiction. Nous donnons sa définition, puis son calcul exact pour un modèle linéaire.
+
+\subsection{Valeurs de Shapley}
+L'idée vient de la théorie des jeux~\cite{shap}. Les variables sont des joueurs qui coopèrent pour produire la prédiction $f(x)$. Pour un sous-ensemble $S$ de variables connues, on note $v(S)$ la prédiction moyenne quand seules celles de $S$ sont fixées à leur valeur. La contribution de la variable $j$ est la moyenne de son apport, sur tous les ordres d'arrivée possibles :
+\begin{equation}
+\phi_j=\sum_{S\subseteq N\setminus\{j\}}\frac{|S|!\,(p-|S|-1)!}{p!}\Big[v(S\cup\{j\})-v(S)\Big].
+\label{eq-shapley}
+\end{equation}
+Cette définition est la seule qui vérifie quatre propriétés naturelles : efficacité ($\sum_j\phi_j=v(N)-v(\emptyset)$), symétrie, contribution nulle d'une variable sans effet, et additivité. Le calcul direct demande $2^p$ évaluations, impossible en général.
+
+\subsection{Cas d'un modèle linéaire}
+\begin{proposition}
+Soit $f(x)=\beta_0+\sum_j\beta_jx_j$. Si les variables absentes sont remplacées par leur moyenne, alors
+\begin{equation}
+\phi_j=\beta_j\big(x_j-\E[x_j]\big).
+\label{eq-shaplin}
+\end{equation}
+\end{proposition}
+\begin{proof}
+On a $v(S)=\beta_0+\sum_{l\in S}\beta_lx_l+\sum_{l\notin S}\beta_l\E[x_l]$. Donc, pour tout $S$ ne contenant pas $j$, $v(S\cup\{j\})-v(S)=\beta_j(x_j-\E[x_j])$. Cet apport ne dépend pas de $S$. Comme les poids de \eqref{eq-shapley} ont pour somme 1, le résultat suit.
+\end{proof}
+Pour notre modèle final, SHAP est donc exact et immédiat : la contribution d'un mot est son coefficient multiplié par l'écart entre son poids dans le texte et son poids moyen. Un mot \emph{absent} peut aussi contribuer, puisque $x_j=0$ diffère de la moyenne. Nous appliquons la formule au score $z_k$ de la classe prédite, avant la fonction softmax.
+
+\section{Classification multi-label}
+\label{sec-ovr}
+En classification multi-label, chaque texte a un vecteur d'étiquettes $Y_i\in\{0,1\}^K$. L'approche \emph{one-vs-rest} entraîne $K$ régressions logistiques binaires indépendantes, avec $P(Y_{ik}=1\mid x_i)=\sigma(\langle\beta_k,x_i\rangle+\beta_{k,0})$ et $\sigma(z)=1/(1+e^{-z})$. Contrairement au cas softmax, les probabilités ne somment pas à 1 : plusieurs classes peuvent être retenues.
+
+\subsection{Règle de décision et mesure}
+On retient les classes dont la probabilité dépasse un seuil $s$, et au moins la plus probable :
+\begin{equation}
+\hat L_i=\{k:p_{ik}\geq s\}\cup\{\argmax_kp_{ik}\}.
+\end{equation}
+Le seuil est un hyperparamètre, choisi par validation croisée. La qualité est mesurée par le F1 \emph{par texte}, qui compare l'ensemble prédit $\hat L_i$ à l'ensemble réel $L_i$ :
+\begin{equation}
+F1_{\text{texte}}=\frac1n\sum_{i=1}^{n}\frac{2\,|L_i\cap\hat L_i|}{|L_i|+|\hat L_i|}.
+\label{eq-f1texte}
+\end{equation}
+Un modèle qui ne donne qu'une réponse a donc un score limité. Si $|L_i|=2$ et $|\hat L_i|=1$, le maximum est $\frac{2\times1}{2+1}=\frac23$ ; si $|L_i|=3$, il est de $\frac12$.

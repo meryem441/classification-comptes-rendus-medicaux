@@ -1,4 +1,4 @@
 ,F1 par texte,précision,rappel,ensemble exact,au moins une bonne,spécialités prédites,IC bas,IC haut
 "OneVsRest, entraîné sur mono + multi",0.76,0.797,0.739,0.303,0.97,1.939,0.687,0.831
 "OneVsRest, entraîné sur mono",0.716,0.78,0.667,0.242,1.0,1.788,0.66,0.771
-modèle de la phase 12 (une seule réponse),0.591,0.909,0.435,0.0,0.909,1.0,0.5,0.656
+modèle principal (une seule réponse),0.591,0.909,0.435,0.0,0.909,1.0,0.5,0.656

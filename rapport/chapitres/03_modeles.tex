@@ -1,0 +1,226 @@
+\chapter{Théorie : les modèles de classification}
+\label{chap-modeles}
+
+Ce chapitre présente les quatre modèles comparés : la régression softmax, avec le calcul de son gradient, l'effet des poids de classe et l'algorithme d'optimisation, puis les SVM, les $k$ plus proches voisins et LightGBM.
+
+\section{La régression logistique multinomiale (softmax)}
+\subsection{Modèle}
+Pour chaque classe $k$, on calcule un score linéaire $z_{ik}=\beta_{k,0}+\sum_{j=1}^p\beta_{k,j}x_{ij}$, transformé en probabilité :
+\begin{equation}
+p_{ik}=P(Y=k\mid x_i)=\frac{\exp(z_{ik})}{\sum_{l=1}^{K}\exp(z_{il})} .
+\label{eq-softmax}
+\end{equation}
+La classe prédite est $\hat y_i=\argmax_k p_{ik}=\argmax_k z_{ik}$. La frontière entre deux classes $k$ et $l$ est l'ensemble $\{x: z_k=z_l\}$, donc un hyperplan : le modèle est linéaire.
+
+\subsection{Fonction coût}
+En supposant les observations indépendantes, l'opposé du logarithme de la vraisemblance donne l'entropie croisée (\emph{categorical cross entropy}) :
+\begin{equation}
+J(\beta)=-\frac1n\sum_{i=1}^n\sum_{k=1}^{K}y_{ik}\ln p_{ik}.
+\end{equation}
+
+\subsection{Calcul du gradient}
+\begin{proposition}
+\label{prop-gradient}
+Le gradient de l'entropie croisée est
+\begin{equation}
+\frac{\partial J}{\partial\beta_k}=\frac1n\sum_{i=1}^{n}(p_{ik}-y_{ik})\,x_i .
+\label{eq-gradient}
+\end{equation}
+\end{proposition}
+\begin{proof}
+Dérivons d'abord la fonction softmax. En notant $\delta_{kl}$ le symbole de Kronecker,
+\[
+\frac{\partial p_{il}}{\partial z_{ik}}=p_{il}(\delta_{kl}-p_{ik}).
+\]
+Pour un texte $i$, avec $J_i=-\sum_l y_{il}\ln p_{il}$,
+\[
+\frac{\partial J_i}{\partial z_{ik}}=-\sum_l \frac{y_{il}}{p_{il}}\,p_{il}(\delta_{kl}-p_{ik})=-y_{ik}+p_{ik}\sum_l y_{il}=p_{ik}-y_{ik},
+\]
+car $\sum_l y_{il}=1$. Comme $\partial z_{ik}/\partial\beta_k=x_i$, la règle de dérivation en chaîne donne le résultat.
+\end{proof}
+L'interprétation est simple : la correction est proportionnelle à l'erreur $p_{ik}-y_{ik}$. Un texte bien classé avec une probabilité proche de 1 ne modifie presque plus les coefficients.
+
+\subsection{Régularisation}
+Avec $p=13\,650$ variables et 1\,355 textes, il existe une infinité de coefficients qui classent parfaitement l'entraînement. On ajoute donc une pénalité de type Ridge :
+\begin{equation}
+J_{\mathrm{reg}}(\beta)=J(\beta)+\frac{\lambda}{2}\sum_{k=1}^K\norm{\beta_k}^2 .
+\label{eq-ridge}
+\end{equation}
+Scikit-learn minimise une forme équivalente, paramétrée par $C$ :
+\[
+\frac12\sum_k\norm{\beta_k}^2+C\sum_{i=1}^n J_i(\beta),
+\]
+ce qui correspond à $\lambda=1/(nC)$. Un \emph{petit} $C$ signifie une \emph{forte} régularisation.
+
+\begin{proposition}
+Pour $\lambda>0$, le minimum de $J_{\mathrm{reg}}$ par rapport aux $\beta_k$ est unique.
+\end{proposition}
+\begin{proof}
+La fonction $z\mapsto-\ln p_y(z)=-z_y+\ln\sum_l e^{z_l}$ est convexe, car le logarithme d'une somme d'exponentielles l'est. Composée avec une fonction linéaire de $\beta$, elle reste convexe, et une somme de fonctions convexes est convexe. La pénalité quadratique est strictement convexe en $\beta_k$. La somme est donc strictement convexe en $\beta_k$.
+\end{proof}
+Il n'y a donc pas de minimum local : le résultat ne dépend pas de l'initialisation, à la précision de l'algorithme près.
+
+\subsection{Classes déséquilibrées}
+\label{sec-poids}
+Dans l'entraînement, la Traumatologie compte 133 textes et l'Oncologie 30. Sans correction, le modèle favorise les classes fréquentes. L'option \texttt{class\_weight="balanced"} multiplie la perte de chaque texte par
+\begin{equation}
+w_k=\frac{n}{K\,n_k},
+\end{equation}
+où $n_k$ est l'effectif de la classe $k$. On trouve $w=1355/(15\times30)\approx3{,}01$ pour l'Oncologie et $w=1355/(15\times133)\approx0{,}68$ pour la Traumatologie. Comme $\sum_{i:y_i=k}w_k=n/K$, toutes les classes pèsent autant dans la somme. Le gradient \eqref{eq-gradient} devient $\frac1n\sum_i w_{y_i}(p_{ik}-y_{ik})x_i$.
+
+Nous avons préféré cette pondération au suréchantillonnage SMOTE. SMOTE crée des exemples par interpolation entre voisins ; interpoler deux vecteurs \tfidf{} creux produit un vecteur qui ne correspond à aucun texte, et l'opération doit être refaite dans chaque pli. La pondération n'ajoute aucune donnée artificielle.
+
+\subsection{Optimisation : L-BFGS}
+La descente de gradient applique $\beta\leftarrow\beta-\alpha\nabla J$. La méthode de Newton est plus rapide, car elle utilise la courbure : $\beta\leftarrow\beta-H^{-1}\nabla J$, où $H$ est la matrice hessienne. Mais avec $15\times13\,650\approx205\,000$ coefficients, $H$ aurait plus de $4\times10^{10}$ éléments. La méthode L-BFGS~\cite{lbfgs}, utilisée par défaut dans scikit-learn, approche le produit $H^{-1}\nabla J$ sans jamais former $H$.
+
+Elle garde en mémoire les $m$ derniers déplacements $s_t=\beta_{t+1}-\beta_t$ et variations de gradient $u_t=\nabla J_{t+1}-\nabla J_t$. Pour une fonction quadratique, $u_t=Hs_t$ : ces couples renseignent donc sur la courbure.
+
+\begin{algorithm}[H]
+\caption{Direction de descente L-BFGS (double boucle)}
+\KwIn{gradient $\nabla J_t$, couples $(s_i,u_i)$ pour $i=t-m,\dots,t-1$, avec $\rho_i=1/\langle u_i,s_i\rangle$}
+\KwOut{direction $d$, approximation de $-H^{-1}\nabla J_t$}
+$q\leftarrow\nabla J_t$\;
+\For{$i=t-1$ \KwTo $t-m$ (décroissant)}{
+  $a_i\leftarrow\rho_i\langle s_i,q\rangle$ ;\quad $q\leftarrow q-a_iu_i$\;
+}
+$r\leftarrow\dfrac{\langle s_{t-1},u_{t-1}\rangle}{\langle u_{t-1},u_{t-1}\rangle}\,q$\;
+\For{$i=t-m$ \KwTo $t-1$ (croissant)}{
+  $b\leftarrow\rho_i\langle u_i,r\rangle$ ;\quad $r\leftarrow r+(a_i-b)s_i$\;
+}
+\Return{$d=-r$}\;
+\end{algorithm}
+Le coût par itération est $O(mp)$ en calcul et en mémoire. Notre modèle final converge en 43 itérations.
+
+\section{Les machines à vecteurs de support (SVM)}
+\label{sec-svm}
+\subsection{Marge maximale}
+Considérons d'abord deux classes, $y_i\in\{-1,+1\}$, et une frontière $\langle w,x\rangle+b=0$. La distance d'un point $x_i$ à cet hyperplan est $|\langle w,x_i\rangle+b|/\norm{w}$. On peut multiplier $(w,b)$ par une constante sans changer la frontière ; on choisit l'échelle telle que les points les plus proches vérifient $y_i(\langle w,x_i\rangle+b)=1$. La distance entre les deux classes, appelée \emph{marge}, vaut alors $2/\norm{w}$.
+
+Parmi tous les hyperplans qui séparent les données, le SVM~\cite{svm} choisit celui de marge maximale, c'est-à-dire celui qui minimise $\frac12\norm{w}^2$. Comme les données réelles sont rarement séparables, on autorise des dépassements $\xi_i\geq0$ :
+\begin{equation}
+\min_{w,b,\xi}\ \frac12\norm{w}^2+C\sum_{i=1}^n\xi_i
+\quad\text{sous}\quad y_i(\langle w,x_i\rangle+b)\geq1-\xi_i,\ \ \xi_i\geq0 .
+\label{eq-svmprimal}
+\end{equation}
+À l'optimum $\xi_i=\max\big(0,1-y_i(\langle w,x_i\rangle+b)\big)$. Le SVM minimise donc une perte dite \emph{charnière} avec une pénalité Ridge : il ressemble à la régression logistique, dont il diffère par la perte. Un point bien classé et assez loin de la frontière a ici une perte exactement nulle.
+
+\subsection{Problème dual}
+Introduisons des multiplicateurs $\alpha_i\geq0$ et $\eta_i\geq0$. Le lagrangien est
+\[
+\mathcal{L}=\tfrac12\norm{w}^2+C\sum_i\xi_i-\sum_i\alpha_i\big[y_i(\langle w,x_i\rangle+b)-1+\xi_i\big]-\sum_i\eta_i\xi_i .
+\]
+L'annulation des dérivées donne
+\begin{align*}
+\partial_w\mathcal{L}=0&\Rightarrow w=\sum_i\alpha_iy_ix_i, &
+\partial_b\mathcal{L}=0&\Rightarrow\sum_i\alpha_iy_i=0, &
+\partial_{\xi_i}\mathcal{L}=0&\Rightarrow\alpha_i+\eta_i=C .
+\end{align*}
+En remplaçant, les termes en $\xi$ et $b$ disparaissent et l'on obtient
+\begin{equation}
+\max_{\alpha}\ \sum_{i}\alpha_i-\frac12\sum_{i,j}\alpha_i\alpha_jy_iy_j\langle x_i,x_j\rangle
+\quad\text{sous}\quad 0\leq\alpha_i\leq C,\ \ \sum_i\alpha_iy_i=0 .
+\label{eq-svmdual}
+\end{equation}
+Les conditions de complémentarité indiquent que $\alpha_i=0$ pour les points situés au-delà de la marge. La solution ne dépend que des autres points, les \emph{vecteurs de support}.
+
+\subsection{Astuce du noyau}
+Le dual \eqref{eq-svmdual} ne fait intervenir les données que par des produits scalaires. On peut donc remplacer $\langle x_i,x_j\rangle$ par une fonction $\kappa(x_i,x_j)=\langle\psi(x_i),\psi(x_j)\rangle$, ce qui revient à chercher une frontière linéaire dans un espace transformé, sans calculer $\psi$. La décision devient
+\begin{equation}
+f(x)=\sum_{i}\alpha_iy_i\,\kappa(x_i,x)+b .
+\end{equation}
+Nous testons le noyau linéaire et le noyau gaussien (RBF)
+\begin{equation}
+\kappa(x,x')=\exp\!\big(-\gamma\norm{x-x'}^2\big),\qquad \gamma=\frac{1}{p\,\Var(X)} ,
+\end{equation}
+où la valeur de $\gamma$ est le choix par défaut de scikit-learn. Après standardisation, $\Var(X)\approx1$ et $\gamma\approx1/p$. Le noyau gaussien mesure une proximité : la décision dépend surtout des vecteurs de support proches de $x$, ce qui permet des frontières courbes.
+
+\subsection{Plusieurs classes}
+Le SVM est binaire. Scikit-learn entraîne un modèle par paire de classes, soit $K(K-1)/2=105$ modèles pour $K=15$, puis combine leurs votes. Le SVM ne donne pas directement de probabilités ; pour la top-3 accuracy, nous classons les spécialités selon leurs scores de décision.
+
+\section{Les \texorpdfstring{$k$}{k} plus proches voisins (KNN)}
+Le KNN n'apprend pas de paramètre. Pour classer $x$, il cherche ses $k$ voisins dans l'entraînement et fait voter leurs classes. Avec des votes pondérés par l'inverse de la distance,
+\begin{equation}
+\hat y(x)=\argmax_{c}\sum_{i\in\mathcal{N}_k(x)}\frac{\mathbf{1}[y_i=c]}{d(x,x_i)} .
+\end{equation}
+Nous comparons la distance euclidienne et la distance cosinus $1-\cos(x,x')$.
+
+\paragraph{Limite en grande dimension.}\label{par-malediction} Soient $X$ et $X'$ deux vecteurs aléatoires de composantes indépendantes, de variance $\sigma^2$. Alors $\norm{X-X'}^2$ est une somme de $p$ termes indépendants : sa moyenne est de l'ordre de $p$ et son écart-type de l'ordre de $\sqrt p$. Le rapport écart-type sur moyenne décroît en $1/\sqrt p$. Les distances deviennent donc toutes semblables, et la notion de « plus proche voisin » perd de son sens. Les embeddings réels ont des composantes corrélées et une dimension effective plus faible, ce qui limite cet effet sans l'annuler.
+
+\section{Le boosting de gradient et LightGBM}
+\label{sec-lightgbm}
+\subsection{Arbres de décision}
+Un arbre partage l'espace par une suite de questions du type « $x_j\leq s$ ? ». Chaque feuille $l$ porte une valeur $\omega_l$. Un arbre à $T$ feuilles est la fonction $f(x)=\omega_{q(x)}$, où $q(x)\in\{1,\dots,T\}$ indique la feuille atteinte. Un arbre seul est facile à lire, mais instable et peu précis.
+
+\subsection{Additionner des arbres}
+Le boosting construit une somme d'arbres, chacun corrigeant les erreurs des précédents~\cite{friedman} :
+\begin{equation}
+F_M(x)=\sum_{m=1}^{M}\nu f_m(x),
+\end{equation}
+où $\nu$ est le taux d'apprentissage. À l'étape $m$, on cherche l'arbre $f$ qui diminue le plus la perte. Un développement de Taylor à l'ordre 2 autour de $F_{m-1}$ donne
+\begin{equation}
+\sum_i\ell\big(y_i,F_{m-1}(x_i)+f(x_i)\big)\approx\text{cste}+\sum_i\Big[g_if(x_i)+\tfrac12h_if(x_i)^2\Big],
+\end{equation}
+avec $g_i=\partial\ell/\partial F$ et $h_i=\partial^2\ell/\partial F^2$ évalués en $F_{m-1}(x_i)$. Pour l'entropie croisée et la classe $k$, la \cref{prop-gradient} donne $g_{ik}=p_{ik}-y_{ik}$, et $h_{ik}=p_{ik}(1-p_{ik})$ à une constante près.
+
+\subsection{Valeur optimale d'une feuille et gain d'une coupure}
+Ajoutons une pénalité $\gamma T+\frac{\lambda}{2}\sum_l\omega_l^2$. En regroupant les textes par feuille, avec $G_l=\sum_{i\in l}g_i$ et $H_l=\sum_{i\in l}h_i$, l'objectif devient
+\[
+\sum_{l=1}^{T}\Big[G_l\omega_l+\tfrac12(H_l+\lambda)\omega_l^2\Big]+\gamma T .
+\]
+C'est une somme de polynômes du second degré indépendants, minimale pour
+\begin{equation}
+\omega_l^{*}=-\frac{G_l}{H_l+\lambda},\qquad\text{de valeur}\quad -\frac12\sum_{l=1}^{T}\frac{G_l^2}{H_l+\lambda}+\gamma T .
+\end{equation}
+Couper une feuille en deux parties $L$ (gauche) et $R$ (droite) apporte donc le gain
+\begin{equation}
+\mathrm{Gain}=\frac12\left[\frac{G_L^2}{H_L+\lambda}+\frac{G_R^2}{H_R+\lambda}-\frac{(G_L+G_R)^2}{H_L+H_R+\lambda}\right]-\gamma .
+\label{eq-gain}
+\end{equation}
+
+\subsection{Ce que LightGBM ajoute}
+LightGBM~\cite{lightgbm} accélère cette construction :
+\begin{itemize}
+\item \textbf{Histogrammes.} Les valeurs de chaque variable sont regroupées en 255 intervalles au plus. On évalue les coupures entre intervalles et non entre toutes les valeurs, ce qui remplace un coût $O(n)$ par $O(255)$ par variable, une fois l'histogramme construit.
+\item \textbf{Croissance par feuille.} L'arbre développe toujours la feuille de plus grand gain, au lieu de compléter chaque niveau. Le nombre de feuilles (\texttt{num\_leaves}) contrôle donc la complexité.
+\item \textbf{Sous-échantillonnage des variables.} Nous tirons 10\,\% des variables pour chaque arbre. Les embeddings sont redondants : cela accélère le calcul et rend les arbres plus variés.
+\end{itemize}
+
+\begin{algorithm}[H]
+\caption{Boosting de gradient multi-classe avec croissance par feuille}
+\KwIn{$(x_i,y_i)$, nombre d'itérations $M$, taux $\nu$, nombre maximal de feuilles $T$}
+initialiser $F_k(x)$ pour chaque classe $k$\;
+\For{$m=1$ \KwTo $M$}{
+  calculer $p_{ik}=\softmax_k(F(x_i))$ pour tous les textes\;
+  \For{$k=1$ \KwTo $K$}{
+    $g_i\leftarrow p_{ik}-y_{ik}$ ;\quad $h_i\leftarrow p_{ik}(1-p_{ik})$\;
+    tirer un sous-ensemble de variables et construire les histogrammes de $g$ et $h$\;
+    partir d'un arbre à une feuille\;
+    \While{l'arbre a moins de $T$ feuilles et un gain positif existe}{
+      couper la feuille, la variable et le seuil de gain \eqref{eq-gain} maximal\;
+    }
+    donner à chaque feuille la valeur $\omega_l^*$\;
+    $F_k\leftarrow F_k+\nu f_{m,k}$\;
+  }
+}
+\Return{$\hat y(x)=\argmax_kF_k(x)$}\;
+\end{algorithm}
+Avec $M=100$ itérations et $K=15$ classes, chaque modèle contient 1\,500 arbres.
+
+\paragraph{Une limite pour les embeddings.} Un arbre coupe selon une variable à la fois. Or, dans un embedding, l'information est répartie sur toutes les composantes, et une composante isolée a peu de sens. Une frontière oblique, simple pour un modèle linéaire, demande à un arbre beaucoup de coupures en escalier. Nous verrons que les résultats vont dans ce sens.
+
+\section{Comparaison des quatre modèles}
+\begin{table}[H]
+\centering\small
+\caption{Caractéristiques des modèles comparés.}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+ & Softmax & SVM & KNN & LightGBM\\\midrule
+Frontière & linéaire & linéaire ou courbe & locale & en escalier\\
+Perte & entropie croisée & charnière & aucune & entropie croisée\\
+Optimum & unique & global (convexe) & --- & construction gloutonne\\
+Probabilités & oui & non & par votes & oui\\
+Déséquilibre & poids de classe & poids de classe & non traité & poids de classe\\
+Interprétation & coefficients & partielle & voisins & SHAP\\
+\bottomrule
+\end{tabular}
+\end{table}

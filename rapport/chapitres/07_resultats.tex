@@ -1,0 +1,202 @@
+\chapter{Résultats}
+\label{chap-resultats}
+
+\section{La baseline}
+\subsection{Choix des hyperparamètres}
+\begin{table}[H]
+\centering\small
+\caption{Validation croisée de la baseline : F1 macro moyen selon les réglages (\texttt{min\_df} = 2).}
+\label{tab-gridbaseline}
+\begin{tabular}{@{}rlrrr@{}}
+\toprule
+$C$ & Variables & F1 entraînement & F1 évaluation & Écart-type\\\midrule
+0,1 & mots & 0,907 & 0,844 & 0,026\\
+0,1 & mots et bigrammes & 0,917 & 0,839 & 0,023\\
+1 & mots & 0,959 & 0,888 & 0,013\\
+1 & mots et bigrammes & 0,968 & 0,887 & 0,020\\
+10 & mots & 1,000 & 0,906 & 0,018\\
+10 & mots et bigrammes & 1,000 & 0,905 & 0,020\\
+100 & mots & 1,000 & 0,908 & 0,016\\
+\textbf{100} & \textbf{mots et bigrammes} & \textbf{1,000} & \textbf{0,911} & \textbf{0,020}\\
+\bottomrule
+\end{tabular}
+\end{table}
+Le meilleur réglage est $C=100$ avec les bigrammes, pour un F1 macro de $0{,}911\pm0{,}020$. Trois observations :
+\begin{itemize}
+\item une régularisation forte ($C=0{,}1$) dégrade le score : le modèle est alors trop contraint (sous-apprentissage) ;
+\item au-delà de $C=10$, les écarts sont inférieurs à 0,01, donc à l'écart-type entre plis : le choix exact a peu d'importance ;
+\item les bigrammes n'apportent presque rien.
+\end{itemize}
+La meilleure valeur de $C$ est au bord de la grille. Comme la courbe est plate à cet endroit, nous n'avons pas étendu la recherche.
+
+\subsection{Performance}
+\begin{table}[H]
+\centering\small
+\caption{Performance de la baseline.}
+\label{tab-baseline}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & Accuracy & F1 macro & F1 pondéré & Top-3\\\midrule
+Modèle aléatoire (validation) & 0,064 & 0,060 & 0,064 & 0,208\\
+Baseline (entraînement) & 1,000 & 1,000 & 1,000 & 1,000\\
+\textbf{Baseline (validation)} & \textbf{0,907} & \textbf{0,918} & \textbf{0,907} & \textbf{0,984}\\
+\bottomrule
+\end{tabular}
+\end{table}
+La baseline est très au-dessus du hasard, et son score de validation est cohérent avec la validation croisée. L'écart entre l'entraînement (1,000) et la validation (0,918) montre un surapprentissage modéré, attendu quand les variables sont dix fois plus nombreuses que les textes.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.86\textwidth]{baseline_confusion}
+\caption{Matrice de confusion de la baseline sur la validation.}
+\label{fig-confbaseline}
+\end{figure}
+Le modèle fait 35 erreurs sur 375 textes. Les plus fréquentes concernent l'Endocrinologie, la Néphrologie et la Cardiologie. ORL, Traumatologie et Gastro-entérologie n'ont aucune erreur, mais cette dernière n'a que 10 textes.
+
+\section{Les embeddings}
+\subsection{Seize combinaisons}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\textwidth]{classification_comparaison}
+\caption{F1 macro en validation croisée pour chaque encodeur et chaque modèle.}
+\label{fig-comparaison}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{Les seize combinaisons et la baseline, triées selon la validation croisée (VC).}
+\label{tab-seize}
+\setlength{\tabcolsep}{4pt}\footnotesize
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Encodeur & Modèle & F1 macro VC & Écart-type & F1 macro val. & Top-3 val.\\\midrule
+\textbf{\tfidf{}} & \textbf{Régression logistique} & \textbf{0,911} & \textbf{0,020} & \textbf{0,918} & \textbf{0,984}\\
+bge-m3 & Régression logistique & 0,903 & 0,027 & 0,880 & 0,965\\
+bge-m3 & SVM & 0,898 & 0,027 & 0,902 & 0,968\\
+e5 & SVM & 0,886 & 0,022 & 0,891 & 0,968\\
+e5 & Régression logistique & 0,880 & 0,019 & 0,880 & 0,960\\
+bge-m3 & LightGBM & 0,878 & 0,025 & 0,841 & 0,963\\
+bge-m3 & KNN & 0,851 & 0,019 & 0,883 & 0,941\\
+e5 & LightGBM & 0,846 & 0,021 & 0,860 & 0,955\\
+e5 & KNN & 0,829 & 0,029 & 0,825 & 0,928\\
+BiomedBERT & Régression logistique & 0,816 & 0,026 & 0,850 & 0,965\\
+BiomedBERT & SVM & 0,803 & 0,022 & 0,820 & 0,947\\
+Bio\_ClinicalBERT & Régression logistique & 0,799 & 0,020 & 0,822 & 0,955\\
+Bio\_ClinicalBERT & SVM & 0,758 & 0,011 & 0,789 & 0,933\\
+BiomedBERT & LightGBM & 0,736 & 0,026 & 0,766 & 0,931\\
+BiomedBERT & KNN & 0,700 & 0,028 & 0,759 & 0,883\\
+Bio\_ClinicalBERT & LightGBM & 0,688 & 0,018 & 0,688 & 0,883\\
+Bio\_ClinicalBERT & KNN & 0,640 & 0,020 & 0,696 & 0,864\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{L'encodeur compte plus que le modèle}
+Pour chacun des quatre modèles, les deux encodeurs multilingues devancent les deux encodeurs biomédicaux anglais. Pour des textes médicaux en français, connaître la langue est donc plus utile que connaître le domaine. L'explication la plus simple est la tokenisation : un vocabulaire anglais découpe les mots français en fragments peu porteurs de sens, et le réseau n'a pas appris à les combiner.
+
+Parmi les encodeurs anglais, BiomedBERT dépasse Bio\_ClinicalBERT, alors que ce dernier a été entraîné sur des notes cliniques. Nous n'avons pas cherché à expliquer cet écart.
+
+\subsection{Les modèles simples devant}
+Pour chaque encodeur, la régression logistique et le SVM devancent LightGBM et KNN. Ce classement confirme les remarques du \cref{chap-modeles} : un arbre coupe selon une composante à la fois, alors que l'information d'un embedding est répartie sur toutes ; et le KNN souffre de la grande dimension et des classes déséquilibrées, qu'il ne corrige pas. Il obtient d'ailleurs toujours ses meilleurs scores avec la distance cosinus.
+
+\subsection{Comparaison avec la baseline}
+La meilleure combinaison est bge-m3 avec une régression logistique ($C=0{,}01$), à 0,903 en validation croisée. Elle reste sous la baseline (0,911), mais l'écart est inférieur à l'écart-type entre plis. Sur la validation, l'écart est plus net : $-0{,}038$, avec un intervalle bootstrap à 95\,\% de $[-0{,}067 ; -0{,}011]$.
+
+\begin{table}[H]
+\centering\small
+\caption{Accord entre les deux modèles sur les 375 textes de validation.}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & Baseline correcte & Baseline fausse\\\midrule
+bge-m3 correct & 319 & 6\\
+bge-m3 faux & 21 & 29\\
+\bottomrule
+\end{tabular}
+\end{table}
+Les deux modèles se trompent ensemble sur 29 textes. Ces textes sont sans doute difficiles en eux-mêmes, et non mal représentés par l'une des méthodes.
+
+\paragraph{Application de la règle.} Le modèle final est donc la baseline, qui a la meilleure validation croisée. Le SVM sur bge-m3 a un meilleur score de validation (0,902) que la régression logistique, mais le choisir pour cette raison aurait été contraire à la règle fixée.
+
+\section{Effet d'une réduction de dimension}
+\label{sec-effetpca}
+Les consignes demandent d'étudier une réduction de dimension. Nous avons inséré une ACP entre la standardisation et la régression logistique, sur les embeddings bge-m3, en réoptimisant $C$ à chaque fois.
+
+\begin{table}[H]
+\centering\small
+\caption{Effet de l'ACP sur le F1 macro (validation croisée, bge-m3 et régression logistique).}
+\label{tab-acp}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Dimensions & 2 & 10 & 50 & 100 & 200 & 1\,024 (sans ACP)\\\midrule
+F1 macro & 0,279 & 0,760 & 0,875 & 0,885 & 0,899 & \textbf{0,903}\\
+Écart-type & 0,005 & 0,025 & 0,017 & 0,024 & 0,019 & 0,027\\
+\bottomrule
+\end{tabular}
+\end{table}
+Avec 200 composantes, le score est presque inchangé alors que la dimension est divisée par cinq : les embeddings sont très redondants. Les dimensions suivantes apportent de moins en moins. L'ACP réduit donc le stockage et le calcul, mais n'améliore pas la performance. Avec 2 composantes, le score s'effondre : une carte en deux dimensions sert à regarder les données, pas à les classer.
+
+\section{Évaluation finale sur le test}
+\label{sec-test}
+\begin{table}[H]
+\centering\small
+\caption{Résultats sur le test (327 comptes rendus, 140 patients).}
+\label{tab-test}
+\setlength{\tabcolsep}{4pt}\footnotesize
+\begin{tabular}{@{}lrrcrr@{}}
+\toprule
+Modèle & Accuracy & F1 macro & Intervalle à 95\,\% & F1 pondéré & Top-3\\\midrule
+\textbf{\tfidf{} + rég. logistique (final)} & \textbf{0,917} & \textbf{0,914} & [0,867 ; 0,943] & \textbf{0,917} & \textbf{0,979}\\
+bge-m3 + rég. logistique & 0,914 & 0,907 & [0,873 ; 0,935] & 0,913 & 0,972\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Le score est stable.} Le F1 macro passe de 0,918 sur la validation à 0,914 sur le test. Nos choix n'ont donc pas été adaptés par hasard à la validation.
+
+\paragraph{Les deux modèles sont à égalité.} L'écart est de $+0{,}007$ en faveur de \tfidf{}, avec un intervalle de $[-0{,}037 ; +0{,}040]$ qui contient 0. L'avantage observé sur la validation n'est pas confirmé.
+
+\begin{retenir}
+Nous ne pouvons pas affirmer que \tfidf{} est meilleur que les embeddings. Nous pouvons affirmer que, sur ce corpus, \textbf{les embeddings gelés n'apportent pas de gain} par rapport à un modèle plus simple, plus rapide et plus facile à expliquer.
+\end{retenir}
+
+Cet épisode illustre l'intérêt du test. Sur la validation, l'intervalle excluait 0 et nous aurions pu conclure trop vite. Or l'intervalle du bootstrap décrit le hasard du tirage des patients, pas celui des choix faits auparavant : les deux modèles avaient été sélectionnés parmi d'autres.
+
+\subsection{Détail par spécialité}
+\begin{table}[H]
+\centering\small
+\caption{Modèle final sur le test, par spécialité.}
+\label{tab-testclasses}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Spécialité & Précision & Rappel & F1 & Textes\\\midrule
+Cardiologie & 0,96 & 0,77 & 0,85 & 30\\
+Dentisterie & 0,87 & 1,00 & 0,93 & 26\\
+Endocrinologie & 0,71 & 0,92 & 0,80 & 24\\
+Gastro-entérologie & 0,88 & 0,94 & 0,91 & 16\\
+Gynécologie-Obstétrique & 0,90 & 1,00 & 0,95 & 18\\
+Hématologie & 0,90 & 0,79 & 0,84 & 24\\
+Neurologie & 1,00 & 0,91 & 0,95 & 23\\
+Néphrologie & 0,79 & 0,88 & 0,83 & 17\\
+ORL & 1,00 & 0,98 & 0,99 & 41\\
+Oncologie & 1,00 & 0,75 & 0,86 & 8\\
+Pneumologie & 0,97 & 1,00 & 0,98 & 28\\
+Psychiatrie & 1,00 & 1,00 & 1,00 & 14\\
+Rhumatologie & 0,94 & 1,00 & 0,97 & 15\\
+Traumatologie-Orthopédie & 1,00 & 1,00 & 1,00 & 22\\
+Urologie & 0,94 & 0,76 & 0,84 & 21\\\midrule
+\textbf{Moyenne macro} & \textbf{0,92} & \textbf{0,91} & \textbf{0,91} & \textbf{327}\\
+\bottomrule
+\end{tabular}
+\end{table}
+L'Endocrinologie a un bon rappel (0,92) mais une précision plus faible (0,71) : elle attire des textes d'autres spécialités. La Cardiologie a le profil inverse. Les scores des petites classes sont très incertains : en Oncologie, un seul texte de plus ou de moins change le rappel de 0,125.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.86\textwidth]{test_confusion}
+\caption{Matrice de confusion du modèle final sur le test.}
+\label{fig-conftest}
+\end{figure}
+Le modèle fait 27 erreurs sur 327. La plus fréquente est la confusion d'un texte de Cardiologie avec l'Endocrinologie (6 cas). La seconde est inattendue : 4 textes d'Urologie classés en Dentisterie. Elle est expliquée à la \cref{sec-etiquettes}.
+
+\subsection{Score secondaire}
+Sans les cinq séjours dont l'étiquette est contestable, tous comptés comme erreurs, le F1 macro serait de 0,928. Nous rapportons cette valeur par transparence, mais le score officiel reste \textbf{0,914}.

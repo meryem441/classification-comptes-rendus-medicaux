@@ -1,0 +1,198 @@
+\chapter{Théorie : représenter un texte par un vecteur}
+\label{chap-texte}
+
+Un modèle de classification travaille sur des nombres. Ce chapitre explique comment passer d'un texte à un vecteur, d'abord en comptant les mots, puis avec un réseau de neurones préentraîné.
+
+\section{Le sac de mots}
+On fixe un vocabulaire $V=\{m_1,\dots,m_p\}$. Un texte $t$ est représenté par le vecteur de ses comptages :
+\[
+c(t)=\big(\mathrm{tf}(m_1,t),\dots,\mathrm{tf}(m_p,t)\big)\in\mathbb{N}^p,
+\]
+où $\mathrm{tf}(m,t)$ est le nombre d'occurrences du mot $m$ dans $t$ (\emph{term frequency}). L'ordre des mots est perdu, d'où le nom de \emph{sac de mots}.
+
+Pour récupérer un peu d'ordre, on ajoute au vocabulaire les suites de deux mots consécutifs, ou \emph{bigrammes}. Ainsi, « tension élevée » devient une variable distincte de « tension » et de « élevée ».
+
+Cette représentation a deux défauts. Les mots fréquents partout (« le », « patient ») dominent les comptages sans être informatifs, et les textes longs ont des vecteurs plus grands que les textes courts. La pondération \tfidf{} corrige les deux.
+
+\section{La pondération TF-IDF}
+\label{sec-tfidf}
+\subsection{Définition}
+Soit $n$ le nombre de textes d'entraînement et $\mathrm{df}(m)$ le nombre de textes qui contiennent le mot $m$ (\emph{document frequency}).
+
+\begin{definition}[Fréquence inverse de document, version lissée]
+\begin{equation}
+\mathrm{idf}(m)=\ln\frac{1+n}{1+\mathrm{df}(m)}+1 .
+\label{eq-idf}
+\end{equation}
+\end{definition}
+Un mot présent dans tous les textes a un idf égal à 1, sa valeur minimale. Plus un mot est rare, plus son idf est grand. Les « $1+$ » évitent une division par zéro, comme si un texte fictif contenait tous les mots.
+
+Une justification intuitive vient de la théorie de l'information. Si un texte est tiré au hasard, la probabilité qu'il contienne $m$ est $P(m)\approx \mathrm{df}(m)/n$, et l'information apportée par cet événement est $-\ln P(m)=\ln\big(n/\mathrm{df}(m)\big)$ : c'est l'idf, au lissage près. Observer un mot rare apprend davantage que d'observer un mot courant.
+
+Nous utilisons aussi un comptage \emph{sous-linéaire} :
+\begin{equation}
+\mathrm{tf}^{*}(m,t)=\begin{cases}1+\ln \mathrm{tf}(m,t) & \text{si } \mathrm{tf}(m,t)>0,\\ 0 &\text{sinon.}\end{cases}
+\end{equation}
+Un mot répété dix fois n'est pas dix fois plus important : son poids est multiplié par $1+\ln 10\approx 3{,}3$. Enfin, le vecteur est normalisé :
+\begin{equation}
+x_m(t)=\frac{\mathrm{tf}^{*}(m,t)\,\mathrm{idf}(m)}{\sqrt{\sum_{m'\in V}\big(\mathrm{tf}^{*}(m',t)\,\mathrm{idf}(m')\big)^2}} .
+\label{eq-tfidf}
+\end{equation}
+
+\begin{proposition}
+Pour deux textes $t$ et $t'$, le produit scalaire des vecteurs \eqref{eq-tfidf} est égal à leur similarité cosinus, et $\norm{x(t)-x(t')}^2=2\big(1-\cos(x(t),x(t'))\big)$.
+\end{proposition}
+\begin{proof}
+Comme $\norm{x(t)}=\norm{x(t')}=1$, on a $\cos(x(t),x(t'))=\langle x(t),x(t')\rangle$. En développant, $\norm{x(t)-x(t')}^2=1+1-2\langle x(t),x(t')\rangle$.
+\end{proof}
+La longueur du texte n'intervient donc plus, et distance euclidienne et cosinus donnent le même classement des voisins. Nous utilisons cette similarité pour chercher les textes presque identiques (\cref{sec-doublons}).
+
+\subsection{Exemple calculé à la main}
+\begin{exemple}
+Soit trois textes : $t_1$ = « toux fièvre toux », $t_2$ = « toux dyspnée », $t_3$ = « vertige ». On a $n=3$, $\mathrm{df}(\text{toux})=2$ et $\mathrm{df}(\text{fièvre})=1$. Alors
+\[
+\mathrm{idf}(\text{toux})=\ln\tfrac{4}{3}+1\approx 1{,}288,\qquad \mathrm{idf}(\text{fièvre})=\ln\tfrac{4}{2}+1\approx 1{,}693 .
+\]
+Dans $t_1$, « toux » apparaît deux fois : $\mathrm{tf}^*=1+\ln 2\approx1{,}693$, d'où un poids $1{,}693\times1{,}288\approx2{,}180$. « Fièvre » a un poids $1\times1{,}693=1{,}693$. La norme vaut $\sqrt{2{,}180^2+1{,}693^2}\approx2{,}760$, donc
+\[
+x(t_1)\approx(\text{toux}:0{,}790,\ \text{fièvre}:0{,}613).
+\]
+Le mot « toux » est deux fois plus fréquent que « fièvre », mais son poids n'est que 1,3 fois plus grand.
+\end{exemple}
+
+\subsection{Propriétés utiles}
+La matrice obtenue est \emph{creuse}. Dans notre cas, elle compte 13\,650 colonnes (mots et bigrammes présents dans au moins deux textes), mais un texte n'a en moyenne que 229 valeurs non nulles, soit 1,7\,\% de la ligne. On a $p\gg n$ : plus de variables que de textes. Les classes sont alors souvent séparables linéairement, ce qui rend un modèle linéaire adapté, mais impose une régularisation.
+
+\begin{retenir}
+Les valeurs $\mathrm{df}(m)$ et le vocabulaire sont \emph{appris}. Les calculer sur l'ensemble des données ferait entrer dans l'entraînement une information venue du test. Dans notre code, \tfidf{} est donc placé dans un \texttt{Pipeline} et recalculé dans chaque pli.
+\end{retenir}
+
+\section{Des mots aux tokens}
+Les réseaux de neurones n'utilisent pas une liste de mots entiers : elle serait trop longue et ne couvrirait pas les mots nouveaux. Le texte est découpé en \emph{tokens}, des fragments de mots appris sur un grand corpus. L'algorithme BPE (\emph{byte pair encoding})~\cite{bpe} en donne l'idée.
+
+\begin{algorithm}[H]
+\caption{Apprentissage d'un vocabulaire de tokens par fusions (BPE)}
+\KwIn{corpus, taille de vocabulaire voulue $N$}
+\KwOut{vocabulaire $V$ et liste ordonnée des fusions}
+$V\leftarrow$ ensemble des caractères du corpus ; découper chaque mot en caractères\;
+\While{$|V|<N$}{
+  compter toutes les paires de symboles voisins dans le corpus\;
+  $(a,b)\leftarrow$ paire la plus fréquente\;
+  ajouter le symbole $ab$ à $V$ et remplacer chaque suite $a\,b$ par $ab$\;
+}
+\Return{$V$ et les fusions}\;
+\end{algorithm}
+
+Les variantes WordPiece (modèles BERT) et SentencePiece (modèles multilingues)~\cite{sentencepiece} suivent le même principe avec un autre critère de choix. Ce détail a une conséquence pratique : un vocabulaire appris sur de l'anglais coupe les mots français en plus de morceaux. Dans notre corpus, le nombre médian de tokens par texte est de 349 pour Bio\_ClinicalBERT (anglais) contre 271 pour e5 et bge-m3 (multilingues).
+
+\section{Le mécanisme d'attention}
+\label{sec-attention}
+Chaque token reçoit un vecteur de dimension $d$, auquel on ajoute une information de position. Une séquence de $L$ tokens est donc une matrice $X\in\R^{L\times d}$. Le sens d'un mot dépend de son contexte : « tension » n'a pas le même sens dans « tension artérielle » et « tension musculaire ». L'\emph{attention}~\cite{vaswani} permet à chaque token de mélanger son vecteur avec ceux des autres, selon leur pertinence.
+
+On calcule trois projections linéaires, de paramètres appris $W_Q,W_K\in\R^{d\times d_k}$ et $W_V\in\R^{d\times d_v}$ :
+\[
+Q=XW_Q\ (\text{requêtes}),\qquad K=XW_K\ (\text{clés}),\qquad V=XW_V\ (\text{valeurs}).
+\]
+\begin{definition}[Attention par produit scalaire normalisé]
+\begin{equation}
+\mathrm{Attention}(Q,K,V)=\softmax\!\left(\frac{QK^\top}{\sqrt{d_k}}\right)V ,
+\label{eq-attention}
+\end{equation}
+où la fonction softmax est appliquée à chaque ligne.
+\end{definition}
+
+Le coefficient $a_{ij}=\softmax_j(\langle q_i,k_j\rangle/\sqrt{d_k})$ mesure l'importance du token $j$ pour le token $i$. Comme $\sum_j a_{ij}=1$, la sortie $z_i=\sum_j a_{ij}v_j$ est une moyenne pondérée des valeurs.
+
+\paragraph{Pourquoi diviser par $\sqrt{d_k}$ ?} Supposons que les composantes de $q$ et $k$ soient indépendantes, de moyenne 0 et de variance 1. Alors
+\[
+\E[\langle q,k\rangle]=\sum_{l=1}^{d_k}\E[q_l]\E[k_l]=0,\qquad
+\Var(\langle q,k\rangle)=\sum_{l=1}^{d_k}\E[q_l^2]\,\E[k_l^2]=d_k .
+\]
+Sans correction, les scores ont un écart-type $\sqrt{d_k}$. Quand $d_k$ est grand, la fonction softmax devient presque une indicatrice et ses gradients s'annulent. La division ramène la variance à 1.
+
+\paragraph{Plusieurs têtes.} On répète l'opération avec $H$ jeux de projections, puis on concatène les résultats :
+\[
+\mathrm{MultiTête}(X)=[\,Z_1\,|\,\cdots\,|\,Z_H\,]\,W_O .
+\]
+Chaque tête peut apprendre un type de relation différent.
+
+\paragraph{Coût.} La matrice $QK^\top$ est de taille $L\times L$. Le coût croît donc en $O(L^2 d)$, ce qui explique les limites de longueur. Nous avons limité toutes les entrées à 512 tokens, maximum accepté par trois de nos quatre encodeurs.
+
+\section{L'encodeur transformer}
+Une couche d'encodeur enchaîne une attention à plusieurs têtes et un petit réseau appliqué à chaque position, avec à chaque fois une connexion résiduelle et une normalisation :
+\begin{align}
+\widetilde{X}&=\mathrm{Norm}\big(X+\mathrm{MultiTête}(X)\big),\\
+X'&=\mathrm{Norm}\big(\widetilde{X}+\mathrm{FFN}(\widetilde{X})\big),\qquad \mathrm{FFN}(x)=W_2\,\sigma(W_1x+b_1)+b_2 .
+\end{align}
+La connexion résiduelle (le terme $X+\dots$) facilite l'apprentissage de réseaux profonds, car le gradient peut traverser la couche sans être atténué. La normalisation centre et réduit chaque vecteur, puis lui applique une échelle et un décalage appris. On empile 12 couches (e5-base, BiomedBERT, Bio\_ClinicalBERT) ou 24 (bge-m3).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[b/.style={draw=emi,fill=emi!6,rounded corners=2pt,align=center,font=\small,minimum width=52mm,minimum height=8mm},
+ f/.style={-{Latex[length=2mm]},thick,emi},node distance=5mm]
+\node[b](t){tokens du texte};
+\node[b,above=of t](e){vecteurs de tokens + positions};
+\node[b,above=8mm of e](a){attention à plusieurs têtes};
+\node[b,above=of a](n1){addition et normalisation};
+\node[b,above=of n1](ff){réseau par position (FFN)};
+\node[b,above=of ff](n2){addition et normalisation};
+\node[b,above=8mm of n2](p){résumé : moyenne ou token CLS};
+\node[b,above=of p](v){embedding du texte $\in\R^{768}$ ou $\R^{1024}$};
+\foreach \i/\j in {t/e,e/a,a/n1,n1/ff,ff/n2,n2/p,p/v}{\draw[f](\i)--(\j);}
+\draw[f]([yshift=-4mm]a.south)--++(38mm,0)|-(n1.east);
+\draw[f]([yshift=-2.5mm]ff.south)--++(-38mm,0)|-(n2.west);
+\draw[dashed,gray]([xshift=-16mm,yshift=-6mm]a.south west) rectangle ([xshift=16mm,yshift=3mm]n2.north east);
+\node[right,gray,font=\small] at ([xshift=17mm]ff.east){$\times$ 12 ou 24 couches};
+\end{tikzpicture}
+\caption{Un encodeur transformer, du texte à son vecteur.}
+\end{figure}
+
+\section{Comment ces encodeurs ont été entraînés}
+\subsection{Le modèle de langue masqué}
+BERT~\cite{bert} est préentraîné sans étiquette. On cache une partie $\mathcal{M}$ des tokens (environ 15\,\%) et le réseau doit les retrouver à partir du contexte :
+\begin{equation}
+\mathcal{L}_{\mathrm{MLM}}=-\frac{1}{|\mathcal{M}|}\sum_{j\in\mathcal{M}}\ln p_\theta\big(t_j\mid t_{\setminus\mathcal{M}}\big).
+\end{equation}
+C'est un apprentissage auto-supervisé : la cible est fabriquée à partir des données. BiomedBERT~\cite{biomedbert} suit ce principe sur des articles de PubMed, et Bio\_ClinicalBERT~\cite{clinicalbert} sur des notes hospitalières en anglais.
+
+\subsection{L'apprentissage contrastif}
+Un modèle masqué produit de bons vecteurs de \emph{tokens}, mais rien ne l'oblige à produire de bons vecteurs de \emph{textes}. Les modèles e5~\cite{e5} et bge-m3~\cite{bge} reçoivent donc un entraînement supplémentaire. On dispose de paires de textes $(q_i,d_i)$ de sens lié, par exemple une question et sa réponse. Dans un lot de $B$ paires, $d_i$ doit être plus proche de $q_i$ que les autres $d_j$ :
+\begin{equation}
+\mathcal{L}_{\mathrm{contr}}=-\frac1B\sum_{i=1}^{B}\ln
+\frac{\exp\big(\cos(e(q_i),e(d_i))/\tau\big)}{\sum_{j=1}^{B}\exp\big(\cos(e(q_i),e(d_j))/\tau\big)} .
+\label{eq-contrastif}
+\end{equation}
+On reconnaît une régression softmax : le « bon » document est la vraie classe parmi $B$. La température $\tau$ règle la sévérité. Deux textes de sens voisin, même écrits avec des mots différents, obtiennent ainsi des vecteurs proches. C'est ce que \tfidf{} ne sait pas faire : « dyspnée » et « essoufflement » y sont deux variables sans rapport.
+
+\section{Du texte à un seul vecteur}
+\label{sec-pooling}
+L'encodeur donne un vecteur $h_j\in\R^d$ par token. Pour résumer le texte, nous suivons la manière dont chaque modèle a été entraîné :
+\begin{equation}
+v_{\mathrm{moy}}=\frac{\sum_{j=1}^{L}\mu_j h_j}{\sum_{j=1}^{L}\mu_j},\qquad\qquad v_{\mathrm{CLS}}=h_1,
+\end{equation}
+où $\mu_j=1$ pour un vrai token et $0$ pour un token de remplissage. Oublier ce masque mélangerait au vecteur des positions vides, en quantité variable selon le lot. Le token CLS est un token spécial placé en tête, utilisé par bge-m3. Les vecteurs de e5 et bge-m3 sont ensuite normalisés, car ces modèles ont été entraînés avec un cosinus.
+
+Quand un compte rendu dépasse la longueur permise, il est coupé en $S$ segments et son vecteur est la moyenne $\bar v=\frac1S\sum_s v_s$. Les segments ont des tailles voisines, pour qu'un petit reste de texte ne pèse pas autant qu'un long passage.
+
+\section{Pourquoi geler l'encodeur}
+Geler l'encodeur signifie que $\varphi$ est fixe : seul le classifieur $h$ est appris. Ce choix, demandé par les consignes, a trois justifications :
+\begin{itemize}
+\item avec 1\,355 textes d'entraînement et des centaines de millions de paramètres, un réentraînement complet risquerait le surapprentissage ;
+\item les vecteurs sont calculés une seule fois puis sauvegardés, ce qui permet de comparer de nombreux modèles rapidement ;
+\item l'encodeur n'apprend rien de nos données : encoder le test ne crée donc pas de fuite.
+\end{itemize}
+
+\section{Générer un texte avec un modèle de langue}
+\label{sec-llm}
+Nos comptes rendus sont écrits par un modèle \emph{génératif}. Il apprend à prédire le token suivant ; la probabilité d'un texte se factorise selon
+\begin{equation}
+p_\theta(t_1,\dots,t_L)=\prod_{j=1}^{L}p_\theta(t_j\mid t_1,\dots,t_{j-1}).
+\end{equation}
+Son attention est masquée : le token $j$ ne voit que les précédents. À chaque étape, le modèle donne un score $z_m$ à chaque token possible, et le token suivant est tiré au hasard selon
+\begin{equation}
+P(m)=\frac{\exp(z_m/T)}{\sum_{m'}\exp(z_{m'}/T)} .
+\label{eq-temperature}
+\end{equation}
+La \emph{température} $T$ règle la diversité. Si $T\to0$, le token le plus probable est toujours choisi ; si $T$ augmente, la loi s'aplatit. Nous utilisons $T=0{,}7$.
+
+Le tirage est pseudo-aléatoire. Avec la même consigne, les mêmes paramètres et la même graine, le texte produit est le même. Cette propriété rend l'expérience reproductible, mais elle a eu un effet inattendu : deux patients dont les fiches sont identiques reçoivent le même compte rendu (\cref{sec-nettoyage}).

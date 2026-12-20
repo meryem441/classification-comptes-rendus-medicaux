@@ -1,6 +1,6 @@
 """Application de démonstration : prédire la spécialité d'un compte rendu médical.
 
-Modèle : TF-IDF + régression logistique (modèle final, phase 12).
+Modèle : TF-IDF + régression logistique (modèle final).
 Usage  : streamlit run app/app.py
 """
 from pathlib import Path
@@ -58,7 +58,7 @@ if st.button("Prédire la spécialité", type="primary"):
         st.error("Texte trop court ou trop éloigné d'un compte rendu en français : le modèle ne peut pas se prononcer.")
     else:
         st.subheader(f"Spécialité proposée : {proba.index[0]}")
-        # Seuils observés sur la validation (phase 11) : 98 % de bonnes réponses au-dessus de 0,8
+        # Seuils observés sur la validation (notebook 08) : 98 % de bonnes réponses au-dessus de 0,8
         if proba.iloc[0] >= 0.8:
             st.success(f"Confiance élevée ({proba.iloc[0]:.0%})")
         elif proba.iloc[0] >= 0.6:

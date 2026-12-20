@@ -1,4 +1,4 @@
-"""Exploration phase 6 : test du prompt sur 3 fiches réelles (qualité + vitesse)."""
+"""Exploration : test du prompt sur 3 fiches réelles (qualité + vitesse)."""
 import json
 import time
 from pathlib import Path
