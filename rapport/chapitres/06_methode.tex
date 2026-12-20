@@ -1,0 +1,124 @@
+\chapter{Protocole expérimental}
+\label{chap-methode}
+
+\section{Rôle de chaque sous-ensemble}
+\begin{table}[H]
+\centering\small
+\caption{Utilisation des trois sous-ensembles.}
+\begin{tabular}{@{}lp{0.7\textwidth}@{}}
+\toprule
+Sous-ensemble & Rôle\\\midrule
+Entraînement & apprendre les modèles et choisir les hyperparamètres par validation croisée\\
+Validation & contrôler les choix et analyser les erreurs\\
+Test & mesurer la performance finale, une seule fois\\
+\bottomrule
+\end{tabular}
+\end{table}
+Cette organisation suit trois temps : recherche sur grille avec validation croisée, puis réentraînement avec les meilleurs hyperparamètres, puis évaluation. La \textbf{règle de choix} a été écrite avant de voir les résultats : le modèle retenu est celui qui a le meilleur F1 macro moyen en validation croisée. La validation sert à vérifier ce choix, pas à le faire.
+
+Tous les modèles utilisent les mêmes cinq plis (\texttt{StratifiedGroupKFold}, graine 42), ce qui rend leurs scores comparables.
+
+\section{La baseline : TF-IDF et régression logistique}
+La baseline utilise un \texttt{Pipeline}, une grille d'hyperparamètres et \texttt{GridSearchCV}.
+
+\begin{lstlisting}
+# Construire le pipeline
+pipeline = Pipeline([
+    ("tfidf", TfidfVectorizer(strip_accents="unicode", sublinear_tf=True)),
+    ("model", LogisticRegression(class_weight="balanced", max_iter=2000,
+                                 random_state=42)),
+])
+# Optimiser les hyperparamètres
+param_grid = {
+    "tfidf__ngram_range": [(1, 1), (1, 2)],
+    "tfidf__min_df": [2, 5],
+    "model__C": [0.1, 1, 10, 100],
+}
+cv = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)
+grid = GridSearchCV(pipeline, param_grid, scoring="f1_macro", cv=cv, n_jobs=4)
+# Entrainer le modèle
+grid.fit(x_train, y_train, groups=train["patient"])
+\end{lstlisting}
+
+La grille contient 16 configurations, évaluées sur 5 plis, soit 80 entraînements. Avec plus de deux classes, scikit-learn utilise par défaut la forme softmax.
+
+Un modèle aléatoire, qui tire une classe selon les fréquences de l'entraînement, fixe le niveau minimal.
+
+\section{Les quatre encodeurs}
+\begin{table}[H]
+\centering\small
+\caption{Encodeurs gelés comparés.}
+\label{tab-encodeurs}
+\setlength{\tabcolsep}{4pt}\footnotesize
+\begin{tabular}{@{}lllcl@{}}
+\toprule
+Encodeur & Langue & Domaine & Dimension & Résumé du texte\\\midrule
+multilingual-e5-base~\cite{e5} & multilingue & général & 768 & moyenne, préfixe \texttt{query:}\\
+bge-m3~\cite{bge} & multilingue & général & 1\,024 & token CLS\\
+BiomedBERT~\cite{biomedbert} & anglais & articles biomédicaux & 768 & moyenne\\
+Bio\_ClinicalBERT~\cite{clinicalbert} & anglais & notes cliniques & 768 & moyenne\\
+\bottomrule
+\end{tabular}
+\end{table}
+Ce choix permet de tester une question précise : pour un texte médical en français, vaut-il mieux un modèle qui connaît la \emph{langue} ou un modèle qui connaît le \emph{domaine} ?
+
+\begin{algorithm}[H]
+\caption{Calcul des embeddings avec un encodeur gelé}
+\KwIn{segments, encodeur $\varphi$, taille de lot 32}
+\KwOut{un vecteur par compte rendu}
+passer $\varphi$ en mode évaluation, sans calcul de gradient\;
+vérifier qu'aucun segment ne dépasse 512 tokens\;
+trier les segments par longueur, pour limiter le remplissage\;
+\ForEach{lot de segments}{
+  calculer les vecteurs de tokens $h_1,\dots,h_L$\;
+  résumer par moyenne masquée ou par le token CLS\;
+  normaliser le vecteur (e5 et bge-m3)\;
+}
+remettre les vecteurs dans l'ordre initial\;
+\Return{la moyenne des vecteurs des segments de chaque compte rendu}\;
+\end{algorithm}
+
+\paragraph{Environnement de calcul.} Deux étapes ont été exécutées sur Google Colab avec un processeur graphique (GPU) : la génération des textes par le modèle de langue et le calcul des embeddings. Ces réseaux de neurones effectuent de très nombreux produits de matrices, qu'un GPU calcule en parallèle, donc bien plus vite qu'un processeur classique. Le reste du projet (\tfidf{}, classifieurs, évaluation, interprétation) tourne sur un ordinateur ordinaire.
+
+\paragraph{Sauvegarde et contrôle.} Les vecteurs sont enregistrés au format \texttt{.npy}, un fichier par encodeur et par sous-ensemble, avec un fichier qui donne l'ordre des lignes. Nous avons recalculé sur un autre ordinateur, sans remplissage et segment par segment, les vecteurs Bio\_ClinicalBERT de quelques comptes rendus : l'écart maximal est inférieur à $10^{-4}$, ce qui valide la gestion du masque et de l'ordre.
+
+\section{Modèles et grilles d'hyperparamètres}
+Chaque modèle est précédé d'une standardisation, apprise dans chaque pli :
+\[
+x'_{ij}=\frac{x_{ij}-\bar x_j}{s_j}.
+\]
+Elle met toutes les composantes à la même échelle, ce dont dépendent la pénalité Ridge, le SVM et le KNN. Elle est sans effet sur les arbres, qui n'utilisent que l'ordre des valeurs.
+
+\begin{table}[H]
+\centering\small
+\caption{Grilles d'hyperparamètres des modèles sur embeddings.}
+\label{tab-grilles}
+\begin{tabular}{@{}llr@{}}
+\toprule
+Modèle & Valeurs testées & Configurations\\\midrule
+Régression logistique & $C\in\{10^{-4},10^{-3},10^{-2},10^{-1},1\}$ & 5\\
+\multirow{2}{*}{SVM} & linéaire : $C\in\{10^{-4},10^{-3},10^{-2},10^{-1}\}$ & \multirow{2}{*}{7}\\
+ & gaussien : $C\in\{1,10,100\}$ & \\
+LightGBM & feuilles $\in\{7,15\}$, taux $\in\{0{,}05 ; 0{,}1\}$, 100 itérations & 4\\
+KNN & $k\in\{1,3,5,11,21\}$, votes uniformes ou pondérés, & 20\\
+ & distance euclidienne ou cosinus & \\
+\bottomrule
+\end{tabular}
+\end{table}
+Au total, $4\times(5+7+4+20)=144$ configurations sont évaluées sur 5 plis, soit 720 entraînements.
+
+\section{Mesures rapportées}
+La métrique principale est le F1 macro. Nous rapportons aussi l'accuracy, le F1 pondéré et la top-3 accuracy. L'incertitude est mesurée par l'écart-type entre plis en validation croisée, et par le bootstrap groupé (\cref{algo-bootstrap}) sur la validation et le test.
+
+\section{Protocole du test}
+Avant de lire le test, nous avons écrit ce qui serait mesuré :
+\begin{enumerate}
+\item le modèle final, chargé tel qu'il a été entraîné, sans réentraînement ;
+\item la meilleure combinaison à base d'embeddings, comme comparaison ;
+\item un score principal sur \emph{tous} les textes ;
+\item un score secondaire sans les étiquettes contestables identifiées à la \cref{sec-etiquettes}.
+\end{enumerate}
+Tout le code a d'abord été exécuté sur la validation, où il a redonné les scores déjà connus. Le test n'a ainsi été lancé qu'une fois, sans risque de devoir corriger une erreur après l'avoir vu.
+
+\section{Outils et reproductibilité}
+Le code est écrit en Python 3.11 avec scikit-learn 1.9.1, LightGBM 4.7.0, PyTorch, Transformers, SHAP et umap-learn. Les graines sont fixées à 42. Le code, les figures et les comptes rendus sont dans un dépôt Git commun. Les étapes de préparation sont des scripts numérotés ; les expériences sont des notebooks exécutés du début à la fin. L'ordre d'exécution est donné à l'annexe~\ref{ann-reproduire}.

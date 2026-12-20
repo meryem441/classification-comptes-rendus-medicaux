@@ -1,0 +1,79 @@
+\begin{titlepage}
+\centering
+\begin{minipage}{0.45\textwidth}
+\raggedright\includegraphics[height=2.6cm,width=\linewidth,keepaspectratio]{logoUM5}
+\end{minipage}\hfill
+\begin{minipage}{0.45\textwidth}
+\raggedleft\includegraphics[height=2.6cm,width=\linewidth,keepaspectratio]{logoEMI}
+\end{minipage}\par
+\vspace{1.2cm}
+{\large Université Mohammed V de Rabat\par}
+{\Large\bfseries École Mohammadia d'Ingénieurs\par}
+\vspace{0.3cm}
+{\large Filière GMIS\par}
+\vspace{1.6cm}
+{\large Projet de Machine Learning\par}
+\vspace{0.8cm}
+\rule{\textwidth}{1pt}\par\vspace{0.6cm}
+{\huge\bfseries\color{emi} Classification de comptes rendus médicaux en français par spécialité\par}
+\vspace{0.4cm}
+{\large Données synthétiques, \tfidf{}, embeddings gelés et interprétabilité\par}
+\vspace{0.4cm}\rule{\textwidth}{1pt}\par
+\vspace{2.2cm}
+\begin{minipage}[t]{0.48\textwidth}
+\raggedright\textbf{Réalisé par}\\[4pt] Meryem \textsc{Dahbi}\\ Sara \textsc{Yazzough}\\ Taha \textsc{Housni}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\raggedleft\textbf{Encadré par}\\[4pt] Pr.\ Youssef \textsc{Lamrani}
+\end{minipage}
+\vfill
+{\large Décembre 2026\par}
+\end{titlepage}
+
+\pagenumbering{roman}
+\chapter*{Résumé}
+\addcontentsline{toc}{chapter}{Résumé}
+\markboth{Résumé}{Résumé}
+Ce projet attribue automatiquement une spécialité médicale, parmi quinze, à un compte rendu clinique rédigé en français. De vrais comptes rendus étant confidentiels, nous avons construit un corpus entièrement synthétique : le simulateur Synthea produit les patients et leurs séjours, puis un grand modèle de langue ouvert rédige un compte rendu pour chaque séjour, avec l'interdiction d'écrire le diagnostic ou la spécialité. Un filtre automatique vérifie cette interdiction. Après nettoyage, le corpus contient 2\,057 comptes rendus de 835 patients, répartis \emph{par patient} entre entraînement, validation et test.
+
+Une baseline \tfidf{} suivie d'une régression logistique multinomiale est comparée à seize combinaisons formées de quatre encodeurs gelés (multilingual-e5, bge-m3, BiomedBERT, Bio\_ClinicalBERT) et de quatre modèles (régression logistique, SVM, LightGBM, KNN). Les hyperparamètres sont choisis par validation croisée stratifiée et groupée par patient. Sur le test, utilisé une seule fois, le modèle final atteint un F1 macro de \textbf{0,914} (intervalle de confiance à 95\,\% : 0,867 à 0,943). La meilleure combinaison à base d'embeddings obtient 0,907 : les deux approches sont à égalité.
+
+L'analyse des décisions montre que l'examen clinique et le motif portent l'essentiel de l'information, mais aussi qu'une partie du signal vient du style du modèle de langue : cent mots grammaticaux suffisent pour atteindre un F1 macro de 0,49. Le score ne mesure donc pas une performance clinique. Le travail est complété par une extension multi-label, par une application de démonstration déployée en ligne et par un premier essai sur trois comptes rendus réels.
+
+\medskip\noindent\textbf{Mots-clés :} classification de textes, comptes rendus médicaux, données synthétiques, \tfidf{}, embeddings, validation croisée groupée, SHAP, multi-label.
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+\markboth{Abstract}{Abstract}
+\begin{otherlanguage}{english}\sloppy
+This project assigns one of fifteen medical specialties to a clinical report written in French. Because real reports are confidential, we built a fully synthetic corpus: Synthea simulates patients and encounters, and an open large language model writes one report per encounter without naming the diagnosis or the specialty, which an automatic filter enforces. After cleaning, the corpus contains 2,057 reports from 835 patients, split by patient.
+
+A \tfidf{} baseline with multinomial logistic regression is compared with sixteen combinations of four frozen encoders and four classifiers, tuned by patient-grouped cross-validation. On the test set, used only once, the final model reaches a macro F1 of \textbf{0.914} (95\,\% confidence interval: 0.867 to 0.943). The best embedding-based model reaches 0.907, which is not significantly different. Interpretability experiments show that part of the signal comes from the writing style of the language model, so these scores do not measure clinical performance. The project also includes a multi-label extension, a deployed web application and a first trial on three real reports.
+\end{otherlanguage}
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\chapter*{Notations}
+\addcontentsline{toc}{chapter}{Notations}
+\markboth{Notations}{Notations}
+\begin{longtable}{@{}p{0.2\textwidth}p{0.74\textwidth}@{}}
+\toprule
+Symbole & Signification\\\midrule\endhead
+$n$, $p$, $K$ & nombre de textes, de variables et de classes (ici $K=15$)\\
+$x_i\in\R^p$ & vecteur qui représente le texte $i$\\
+$y_i\in\{1,\dots,K\}$ & spécialité du texte $i$\\
+$y_{ik}$ & indicatrice : 1 si $y_i=k$, 0 sinon\\
+$g(i)$ & patient auquel appartient le texte $i$\\
+$\beta_k\in\R^p$, $\beta_{k,0}$ & coefficients et constante de la classe $k$\\
+$p_{ik}$ & probabilité estimée que le texte $i$ soit de classe $k$\\
+$\lambda$, $C=1/\lambda$ & force de la régularisation et son inverse\\
+$w_k$ & poids de la classe $k$ dans la fonction coût\\
+$\norm{\cdot}$, $\langle\cdot,\cdot\rangle$ & norme euclidienne et produit scalaire\\
+$\phi_j$ & valeur de Shapley de la variable $j$\\
+VP, FP, FN & vrais positifs, faux positifs, faux négatifs\\
+\bottomrule
+\end{longtable}
+\clearpage
+\pagenumbering{arabic}

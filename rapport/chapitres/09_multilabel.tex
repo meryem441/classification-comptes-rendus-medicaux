@@ -1,0 +1,115 @@
+\chapter{Extension : classification multi-label}
+\label{chap-multilabel}
+
+\section{Motivation}
+Un patient peut consulter pour plusieurs problèmes à la fois. Le simulateur a produit 269 séjours relevant de deux (253) ou trois (16) spécialités, écartés de la tâche principale. Le modèle final ne sait donner qu'une réponse : sur ces séjours, il est forcément incomplet. Cette extension cherche à prédire \emph{toutes} les spécialités d'un texte. Elle est exploratoire, car les données sont peu nombreuses, et ne modifie pas le résultat principal.
+
+\section{Données}
+Les 269 comptes rendus ont été générés avec le même modèle et la même consigne. Le filtre anti-fuite contrôle cette fois toutes les spécialités du séjour. Six textes ont été rejetés pour fuite et 22 écartés au nettoyage. Il en reste \textbf{241} : 167 pour l'entraînement, 41 pour la validation et 33 pour le test, en conservant la répartition des patients.
+
+La difficulté est visible : 35\,\% seulement des textes ont été acceptés au premier essai, contre 55,8\,\% pour la tâche principale. Il y a davantage de mots à éviter.
+
+\begin{table}[H]
+\centering\small
+\caption{Présence de chaque spécialité dans les textes à plusieurs spécialités.}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Spécialité & Entraînement & Validation & Test\\\midrule
+Dentisterie & 110 & 22 & 22\\
+Endocrinologie & 64 & 15 & 9\\
+Cardiologie & 58 & 12 & 12\\
+Hématologie & 39 & 8 & 6\\
+Néphrologie & 34 & 13 & 12\\
+Urologie & 12 & 3 & 2\\
+Rhumatologie & 9 & 2 & 0\\
+Pneumologie & 7 & 2 & 2\\
+Neurologie & 6 & 5 & 2\\
+ORL & 5 & 0 & 2\\
+Oncologie & 1 & 0 & 0\\
+Traumatologie-Orthopédie & 0 & 1 & 0\\
+\bottomrule
+\end{tabular}
+\end{table}
+La Dentisterie domine, car les gingivites sont très fréquentes dans Synthea. Trois spécialités (Gastro-entérologie, Gynécologie-Obstétrique, Psychiatrie) n'apparaissent dans aucun de ces textes.
+
+\section{Méthode}
+Nous utilisons \texttt{OneVsRestClassifier} avec la représentation \tfidf{} de la baseline et la règle de décision de la \cref{sec-ovr}.
+
+\begin{lstlisting}
+pipeline = Pipeline([
+    ("tfidf", TfidfVectorizer(strip_accents="unicode", sublinear_tf=True,
+                              ngram_range=(1, 2), min_df=2)),
+    ("model", OneVsRestClassifier(LogisticRegression(max_iter=2000,
+                                                     random_state=42))),
+])
+
+def decider(proba, seuil):
+    """Spécialités au-dessus du seuil, et au moins la plus probable."""
+    y_pred = (proba >= seuil).astype(int)
+    y_pred[np.arange(len(proba)), proba.argmax(axis=1)] = 1
+    return y_pred
+\end{lstlisting}
+
+Deux entraînements sont comparés : avec les textes à une spécialité seulement (\emph{mono}), ou avec tous les textes (\emph{mono + multi}). Pour chacun, la valeur de $C$, la pondération des classes et le seuil sont choisis par validation croisée groupée par patient.
+
+\paragraph{Quel critère optimiser ?} En situation réelle, on ne sait pas d'avance si un texte relève d'une ou de plusieurs spécialités. Un modèle trop généreux réussirait sur les textes multiples mais ajouterait des erreurs sur les autres. Nous maximisons donc la moyenne de deux F1 par texte \eqref{eq-f1texte}, l'un sur les textes mono, l'autre sur les textes multi.
+
+\begin{table}[H]
+\centering\small
+\caption{Meilleur réglage de chaque entraînement (validation croisée, F1 par texte).}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Entraînement & $C$ & Seuil & Textes mono & Textes multi & Moyenne\\\midrule
+\textbf{mono + multi} & 100 & 0,20 & 0,871 & 0,763 & \textbf{0,817}\\
+mono & 100 & 0,10 & 0,860 & 0,680 & 0,770\\
+\bottomrule
+\end{tabular}
+\end{table}
+Le seuil choisi est bien inférieur à 0,5. Les modèles binaires ont vu, pour chaque spécialité, beaucoup plus d'exemples négatifs que positifs, et surtout des textes à une seule spécialité. Quand deux spécialités sont présentes, chacune reçoit une probabilité modérée.
+
+\section{Résultats}
+\begin{table}[H]
+\centering\small
+\caption{Résultats sur les 33 textes à plusieurs spécialités du test (27 patients).}
+\label{tab-multilabel}
+\setlength{\tabcolsep}{4pt}\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.31\textwidth}rcrrrr@{}}
+\toprule
+Modèle & F1 & Intervalle à 95\,\% & Précision & Rappel & Exact & $\geq1$ bonne\\\midrule
+\textbf{One-vs-rest, mono + multi} & \textbf{0,760} & [0,687 ; 0,831] & 0,797 & 0,739 & 0,303 & 0,970\\
+One-vs-rest, mono & 0,716 & [0,660 ; 0,771] & 0,780 & 0,667 & 0,242 & 1,000\\
+Modèle final (une réponse) & 0,591 & [0,500 ; 0,656] & 0,909 & 0,435 & 0,000 & 0,909\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+\item Le modèle multi-label retrouve 74\,\% des spécialités présentes, contre 43,5\,\% pour le modèle à une réponse, qui ne peut pas dépasser un F1 de 0,67 sur un texte à deux spécialités.
+\item L'ensemble exact n'est trouvé que pour 30\,\% des textes. La tâche reste difficile.
+\item Ajouter des textes multi à l'entraînement semble utile (0,760 contre 0,716). Le sens est le même en validation croisée et en validation (0,822 contre 0,764), mais les intervalles se recouvrent : avec 33 textes, ce n'est pas démontré.
+\end{itemize}
+
+\begin{table}[H]
+\centering\small
+\caption{Modèle retenu, détail par spécialité sur le test. « En trop » compte les textes où la spécialité est annoncée à tort.}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Spécialité & Textes concernés & Retrouvés & En trop\\\midrule
+Dentisterie & 22 & 19 & 0\\
+Cardiologie & 12 & 7 & 5\\
+Néphrologie & 12 & 8 & 1\\
+Endocrinologie & 9 & 7 & 4\\
+Hématologie & 6 & 4 & 2\\
+Neurologie & 2 & 1 & 0\\
+ORL & 2 & 1 & 0\\
+Pneumologie & 2 & 2 & 1\\
+Urologie & 2 & 2 & 0\\
+\bottomrule
+\end{tabular}
+\end{table}
+Parmi les spécialités fréquentes, la Dentisterie est la mieux reconnue, grâce à un vocabulaire très spécifique. Les erreurs se concentrent sur la Cardiologie et l'Endocrinologie, déjà les plus confondues dans la tâche principale.
+
+\paragraph{Le prix à payer.} Sur les textes mono de la validation, le F1 par texte passe de 0,907 avec le modèle final à 0,865 avec le modèle multi-label. Celui-ci propose en moyenne 1,29 spécialité là où il n'y en a qu'une. Le choix entre les deux dépend de l'usage.
+
+\section{Limites}
+Le test est très petit et peu varié : la Dentisterie est présente dans 22 textes sur 33, et six spécialités n'y apparaissent jamais. De plus, certains textes ne décrivent qu'une partie des diagnostics. Un séjour « cystite et maladie gingivale » peut donner un compte rendu entièrement dentaire, sans aucun signe urinaire. La seconde spécialité est alors impossible à trouver. C'est le même phénomène que les étiquettes contestables de la \cref{sec-etiquettes}.

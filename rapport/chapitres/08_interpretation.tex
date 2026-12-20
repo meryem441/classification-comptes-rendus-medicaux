@@ -1,0 +1,186 @@
+\chapter{Interprétation et analyse des erreurs}
+\label{chap-interpretation}
+
+Un F1 macro de 0,91 nous a paru élevé, car la relecture montrait des textes très vagues. Avant de l'accepter, nous avons cherché à savoir sur quoi le modèle s'appuie. Toutes les analyses de ce chapitre utilisent l'entraînement ou la validation ; aucune n'a servi à modifier le modèle.
+
+\section{Visualiser les embeddings}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{interpretation_projections}
+\caption{Embeddings bge-m3 de l'entraînement, projetés par ACP (à gauche) et UMAP (à droite). Les noms sont placés à la position médiane de chaque spécialité.}
+\label{fig-projections}
+\end{figure}
+Les deux premiers axes de l'ACP ne portent que 14\,\% de la variance. Il faut 80 composantes pour en garder 80\,\% et 144 pour 90\,\%. La structure est donc trop riche pour une projection linéaire en deux dimensions.
+
+UMAP montre des groupes plus nets. ORL, Pneumologie, Dentisterie, Neurologie et Traumatologie sont bien regroupées. Au contraire, Cardiologie, Endocrinologie et Néphrologie se mélangent. UMAP n'a pas accès aux étiquettes, qui ne servent qu'à colorier : ce mélange est donc une propriété des textes. Il annonce les confusions du classifieur, pourtant entraîné sur une autre représentation.
+
+\section{Les mots importants}
+Dans une régression logistique, un coefficient $\beta_{k,j}$ élevé signifie que le mot $j$ augmente le score de la spécialité $k$.
+
+\begin{table}[H]
+\centering\small
+\caption{Quelques mots parmi les plus influents de chaque spécialité (les accents sont retirés par le modèle).}
+\label{tab-mots}
+\begin{tabular}{@{}lp{0.68\textwidth}@{}}
+\toprule
+Spécialité & Mots et bigrammes\\\midrule
+Cardiologie & elevee, douleurs thoraciques, cardiaque, tension, nitroglycerine, effort\\
+Dentisterie & dentaire, bucco, dents, hygiene, gencives, bouche\\
+Endocrinologie & poids, prise de, physique reguliere, imc, activite physique\\
+Gastro-entérologie & endoscopique, formations, abdominale, exploration, rectal\\
+Gynécologie-Obstétrique & grossesse, hauteur, cœur fœtal, pertes, saignements vaginaux\\
+Hématologie & paleur, cutanee, fatigue, muqueuses\\
+Neurologie & tete, sensibilite, confusion, memoire, galantamine, conscience\\
+Néphrologie & renale, fonction renale, tension arterielle, fatigue, membres inferieurs\\
+ORL & nasale, gorge, congestion, fievre, rhinorrhee\\
+Oncologie & palpable, mammaire, prostate, masse, perte, echographie\\
+Pneumologie & toux, respiratoires, productive, expectoration, fievre, auscultation\\
+Psychiatrie & agitation, abdominales chroniques, rehabilitation, substance\\
+Rhumatologie & osseuse, articulaire, densite osseuse, mobilite, genou, 60 ans\\
+Traumatologie-Orthopédie & lesion, cheville, mobilite, suite, urgences, douleur\\
+Urologie & hypogastrique, miction, urinaire, palpation de, vessie\\
+\bottomrule
+\end{tabular}
+\end{table}
+La plupart de ces mots ont un sens médical évident. Certains sont des \emph{détours} du modèle de langue : ne pouvant écrire « polype », il parle de « formations » vues à l'endoscopie. D'autres sont douteux : « abdominales chroniques » pour la Psychiatrie ne correspond à aucune logique clinique et reflète sans doute quelques textes semblables parmi les 35 de cette classe.
+
+\section{Expliquer une prédiction avec SHAP}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{interpretation_shap}
+\caption{Contributions SHAP pour une prédiction correcte (à gauche) et pour l'erreur la plus confiante de la validation (à droite).}
+\label{fig-shap}
+\end{figure}
+Comme le modèle est linéaire, les contributions suivent la formule exacte \eqref{eq-shaplin}. Nous avons vérifié numériquement la propriété d'efficacité : la somme des contributions et de la valeur moyenne redonne le score du modèle.
+
+À gauche, « blessure », « ouverte » et « suture » conduisent à la Traumatologie. À droite, le modèle prédit la Dentisterie avec 96\,\% de confiance, à cause de « dentaire », « dents » et « gencives », alors que l'étiquette est Urologie. Devant une telle explication, on soupçonne moins le modèle que l'étiquette.
+
+\section{Des étiquettes contestables}
+\label{sec-etiquettes}
+Parmi les cinq erreurs les plus confiantes de la validation, trois sont des textes manifestement dentaires, étiquetés Urologie (deux fois) et Rhumatologie. Nous sommes remontés aux fiches. Il s'agit de séjours de \emph{soins dentaires} pendant lesquels Synthea a enregistré un diagnostic sans rapport, par exemple une cystite. L'étiquette suit ce diagnostic, mais le modèle de langue a décrit les actes réalisés, tous dentaires.
+
+Pour compter ces cas sans utiliser les prédictions, nous avons défini une règle fondée sur la fiche seule : le séjour contient l'acte « Dental consultation and report » et son étiquette n'est pas Dentisterie.
+
+\begin{table}[H]
+\centering\small
+\caption{Séjours dentaires portant une autre étiquette.}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & Entraînement & Validation & Test & Total\\\midrule
+Textes concernés & 13 & 3 & 5 & 21\\
+Part du sous-ensemble & 1,0\,\% & 0,8\,\% & 1,5\,\% & 1,0\,\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+Sans ces textes, le F1 macro passerait de 0,911 à 0,924 en validation croisée et de 0,918 à 0,925 sur la validation.
+
+\paragraph{Pourquoi nous n'avons pas corrigé les données.} Ce défaut a été découvert en regardant les erreurs du modèle. Corriger seulement les étiquettes qui lui donnent tort améliorerait artificiellement le score. Nous avons donc laissé le corpus intact, annoncé un score secondaire avant d'ouvrir le test, et signalé le défaut.
+
+\section{Quelles rubriques sont utiles ?}
+Nous avons réentraîné le même modèle sur une seule rubrique, puis sur toutes sauf une, avec les mêmes plis.
+
+\begin{table}[H]
+\centering\small
+\caption{F1 macro en validation croisée selon les rubriques utilisées (texte complet : 0,911).}
+\label{tab-rubriques}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Rubrique & Cette rubrique seule & Toutes sauf celle-ci\\\midrule
+Motif de consultation & 0,769 & 0,880\\
+Antécédents & 0,334 & 0,904\\
+\textbf{Examen clinique} & \textbf{0,830} & \textbf{0,835}\\
+Traitement & 0,329 & 0,906\\
+Conduite à tenir & 0,600 & 0,904\\
+\bottomrule
+\end{tabular}
+\end{table}
+L'examen clinique est à la fois la rubrique la plus informative et la moins remplaçable. Le motif vient ensuite. Retirer l'une des trois autres change peu le score : leur information est déjà présente ailleurs. Cette hiérarchie est médicalement raisonnable.
+
+\section{Le modèle tient-il à quelques mots-clés ?}
+Nous avons retiré, pour chaque spécialité, les $N$ mots de plus fort coefficient, puis réentraîné.
+
+\begin{table}[H]
+\centering\small
+\caption{Effet du retrait des mots les plus influents.}
+\label{tab-retrait}
+\begin{tabular}{@{}rrr@{}}
+\toprule
+Mots retirés par spécialité & Mots retirés au total & F1 macro (VC)\\\midrule
+0 & 0 & 0,911\\
+5 & 70 & 0,874\\
+10 & 140 & 0,856\\
+20 & 267 & 0,811\\
+50 & 620 & 0,706\\
+\bottomrule
+\end{tabular}
+\end{table}
+La baisse est progressive. Même privé de 620 mots, le modèle reste à 0,706. L'information est donc répartie sur un grand nombre de mots. C'est rassurant quant aux fuites : si le score reposait sur un terme interdit ayant échappé au filtre, il s'effondrerait dès les premiers retraits. C'est aussi intrigant : que reste-t-il dans ces textes pour les classer aussi bien ?
+
+\section{La part du style}
+\label{sec-style}
+Pour répondre, nous avons réduit le vocabulaire à \textbf{100 mots grammaticaux} : articles, prépositions, auxiliaires, négations, conjonctions. Aucun n'est un terme médical. Les pronoms « il » et « elle » ont été exclus, car ils révèlent le sexe du patient.
+
+\begin{table}[H]
+\centering\small
+\caption{Classer avec des mots grammaticaux seulement (validation croisée).}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Variables & F1 macro\\\midrule
+Hasard & environ 0,06\\
+\textbf{100 mots grammaticaux} & \textbf{0,49}\\
+Vocabulaire complet & 0,911\\
+\bottomrule
+\end{tabular}
+\end{table}
+Le résultat est frappant : avec « le », « de », « dans », « depuis » ou « aucun », on obtient huit fois le score du hasard. La \emph{façon} d'écrire varie donc selon la maladie. Un même modèle de langue, interrogé avec des fiches semblables, reproduit les mêmes tournures et les mêmes constructions de phrases, et le classifieur les reconnaît.
+
+Cette mesure n'isole pas parfaitement le style. Les mots grammaticaux dépendent aussi du contenu : « depuis » accompagne un symptôme qui dure, « dans » une localisation, « aucun » un examen normal. Elle établit néanmoins qu'une part du signal n'est pas dans le vocabulaire médical.
+
+\begin{retenir}
+Le score de 0,914 est un résultat valide \emph{sur ce corpus}. Il est probablement optimiste par rapport à de vrais comptes rendus, écrits par de nombreux médecins aux styles variés.
+\end{retenir}
+
+\section{Textes presque identiques}
+\label{sec-doublons}
+Les copies exactes ont été supprimées, mais deux textes peuvent différer de quelques mots. Pour chaque texte de validation, nous avons calculé la plus grande similarité cosinus avec un texte de l'entraînement, puis retiré les plus proches.
+
+\begin{table}[H]
+\centering\small
+\caption{F1 macro de validation sans les textes trop proches de l'entraînement.}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Similarité maximale autorisée & Textes gardés & F1 macro\\\midrule
+1,0 (tous) & 375 & 0,918\\
+0,8 & 373 & 0,918\\
+0,6 & 354 & 0,911\\
+0,5 & 325 & 0,904\\
+\bottomrule
+\end{tabular}
+\end{table}
+Le score baisse peu : il ne vient pas de la mémorisation de textes voisins.
+
+\section{Le modèle sait-il quand il hésite ?}
+\begin{table}[H]
+\centering\small
+\caption{Accuracy sur la validation selon la confiance du modèle.}
+\label{tab-confiance}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Probabilité de la classe prédite & Textes & Accuracy\\\midrule
+au plus 0,4 & 15 & 0,400\\
+de 0,4 à 0,6 & 43 & 0,721\\
+de 0,6 à 0,8 & 48 & 0,833\\
+plus de 0,8 & 269 & 0,978\\
+\bottomrule
+\end{tabular}
+\end{table}
+La confiance est informative. Pour 72\,\% des textes, elle dépasse 0,8 et le modèle a raison dans 98\,\% des cas. Une utilisation raisonnable consisterait à accepter ces réponses et à faire relire les autres. L'application du \cref{chap-deploiement} affiche ce niveau de confiance.
+
+\section{Typologie des erreurs}
+L'examen des erreurs de validation fait apparaître trois causes :
+\begin{enumerate}
+\item \textbf{Textes sans indice.} Exemple : « se présente pour une consultation de suivi et un bilan de santé. Il ne rapporte aucun symptôme particulier », avec un examen normal. La bonne réponse (Endocrinologie, pour une hypertriglycéridémie) ne peut pas être déduite.
+\item \textbf{Spécialités proches.} Tension élevée, prise de poids, tabagisme : ces éléments se retrouvent en Cardiologie, Endocrinologie et Néphrologie.
+\item \textbf{Étiquettes contestables}, décrites plus haut.
+\end{enumerate}
+Un texte décrit par exemple une douleur thoracique intense irradiant vers l'épaule gauche. Le modèle répond Cardiologie ; l'étiquette est Endocrinologie, car le seul diagnostic enregistré est une hyperlipidémie. Un lecteur humain aurait sans doute répondu comme le modèle. Une partie des erreurs mesure donc les limites du corpus plutôt que celles de la méthode, ce qui rend un score parfait impossible à atteindre honnêtement.

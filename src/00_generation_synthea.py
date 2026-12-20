@@ -1,4 +1,4 @@
-"""Phase 2 : génération des patients synthétiques avec Synthea (graine fixe)."""
+"""Génération des patients synthétiques avec Synthea (graine fixe)."""
 import subprocess
 from pathlib import Path
 

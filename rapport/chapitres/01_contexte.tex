@@ -1,0 +1,104 @@
+\chapter{Contexte et problématique}
+
+\section{Contexte}
+Un établissement de santé produit chaque jour un grand nombre de textes : comptes rendus de consultation, d'hospitalisation, de passage aux urgences. Ces documents contiennent une information riche, mais non structurée. Savoir automatiquement de quelle spécialité relève un texte permet par exemple de l'orienter vers le bon service, de classer des archives, de préparer des statistiques d'activité ou de filtrer des dossiers avant une étude.
+
+Cette tâche est une \emph{classification de textes}. Elle relève de l'apprentissage supervisé : à partir d'exemples étiquetés, on apprend une fonction qui associe une classe à un nouveau texte. Deux familles de méthodes coexistent. Les méthodes classiques comptent les mots et entraînent un modèle linéaire. Les méthodes récentes s'appuient sur des réseaux de neurones préentraînés, les \emph{transformers}, qui transforment un texte en un vecteur dense appelé \emph{embedding}. Le projet compare les deux, dans un cadre expérimental rigoureux.
+
+\section{Le choix des données}
+\subsection{Les comptes rendus réels : difficiles d'accès}
+Les comptes rendus réels sont des données personnelles de santé. Leur accès demande des autorisations, une pseudonymisation et un hébergement adapté, difficiles à réunir pour les milliers de textes nécessaires à un entraînement. Nous en avons obtenu quelques-uns auprès d'hôpitaux : ils servent uniquement à un essai final (\cref{sec-reels}). Les corpus ouverts de textes cliniques sont par ailleurs surtout en anglais et souvent soumis à une demande d'accès, comme MIMIC-III~\cite{mimic}.
+
+\subsection{PubMed : une piste testée, puis abandonnée}
+\label{sec-pubmed}
+PubMed, la base d'articles biomédicaux, fait partie des sources proposées par les consignes. Ses articles peuvent porter des termes MeSH, un vocabulaire médical contrôlé, dont on pourrait déduire la spécialité. Nous avons commencé par cette piste et récupéré 200 articles avec la requête « heart failure » (notebook 01).
+
+\begin{table}[H]
+\centering\small
+\caption{Termes MeSH dans les articles PubMed récupérés.}
+\label{tab-pubmed}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Articles & Nombre & Part\\\midrule
+Récupérés & 200 & 100\,\%\\
+\textbf{Sans aucun terme MeSH} & \textbf{152} & \textbf{76\,\%}\\
+Avec au moins un terme MeSH & 48 & 24\,\%\\
+Sans résumé & 18 & 9\,\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La raison principale de l'abandon est là : \textbf{environ trois articles sur quatre n'ont aucun terme MeSH}, donc aucune étiquette de spécialité fiable. Même parmi les 182 articles avec résumé, seulement 18 portent le terme « Heart Failure », alors que tous viennent de cette requête. Étiqueter chaque article d'après le mot recherché aurait donné des étiquettes douteuses.
+
+Deux raisons s'ajoutent : les résumés sont en anglais, et ce sont des articles de recherche, dont la forme est très différente d'un compte rendu de patient. Une nuance est nécessaire : la requête renvoie les articles les plus récents, et l'indexation MeSH est faite après la publication. La part sans MeSH serait sans doute plus faible sur des articles anciens.
+
+\subsection{Le choix retenu : des données synthétiques}
+Les consignes autorisent aussi des données synthétiques générées par l'équipe. Nous avons retenu cette voie, qui offre quatre avantages :
+\begin{itemize}
+\item les textes sont en français et ont la forme d'un compte rendu ;
+\item aucun patient réel ne figure dans le corpus ;
+\item l'étiquette est connue par construction, car le diagnostic simulé est connu ;
+\item l'expérience peut être refaite, car les graines aléatoires sont fixées.
+\end{itemize}
+Elle a un coût, qui traverse tout ce rapport : un bon score sur des textes synthétiques n'est pas une preuve d'efficacité sur de vrais textes. Nous mesurons ce biais au \cref{chap-interpretation} au lieu de seulement le mentionner.
+
+\section{Problématique}
+\begin{tcolorbox}[colback=emi!5,colframe=emi,boxrule=0.6pt,arc=2pt]
+\textbf{Peut-on retrouver la spécialité médicale d'un compte rendu en français qui ne nomme ni le diagnostic, ni la spécialité ? Et des embeddings issus de modèles préentraînés font-ils mieux qu'un modèle simple fondé sur les mots ?}
+\end{tcolorbox}
+
+Cette question se décompose en cinq questions auxquelles le rapport répond :
+\begin{enumerate}
+\item Comment construire un corpus étiqueté sans que la réponse soit écrite dans le texte ?
+\item Comment évaluer un modèle sans biais, alors qu'un patient a plusieurs comptes rendus ?
+\item Quel couple encodeur--modèle est le meilleur, et dépasse-t-il la baseline ?
+\item Sur quoi le modèle s'appuie-t-il réellement pour décider ?
+\item Que faire d'un séjour qui relève de plusieurs spécialités ?
+\end{enumerate}
+
+\section{Formalisation}
+Soit $\mathcal{T}$ l'ensemble des textes et $\mathcal{Y}=\{1,\dots,K\}$ l'ensemble des $K=15$ spécialités. On dispose d'un échantillon $\{(t_i,y_i,g_i)\}_{i=1}^n$, où $t_i\in\mathcal{T}$ est un compte rendu, $y_i$ sa spécialité et $g_i$ le patient concerné. On cherche une fonction
+\[
+f=h\circ\varphi,\qquad \varphi:\mathcal{T}\to\R^p,\qquad h:\R^p\to\mathcal{Y},
+\]
+où $\varphi$ représente le texte par un vecteur et $h$ est un classifieur. Nous comparons deux choix de $\varphi$ : une représentation \tfidf{}, apprise sur nos textes, et un encodeur \emph{gelé}, dont les paramètres ne sont jamais modifiés.
+
+L'objectif est de minimiser l'erreur sur de \emph{nouveaux patients}. La précision est importante : les couples $(t_i,y_i)$ d'un même patient ne sont pas indépendants, ce qui impose des précautions présentées à la \cref{sec-groupes}.
+
+\section{Les quinze spécialités}
+Les classes sont : Cardiologie, Dentisterie, Endocrinologie, Gastro-entérologie, Gynéco\-logie-Obsté\-trique, Hématologie, Neurologie, Néphrologie, ORL, Oncologie, Pneumologie, Psychiatrie, Rhumatologie, Traumatologie-Orthopédie et Urologie. Certaines sont proches : un suivi d'hypertension, de diabète ou d'insuffisance rénale donne souvent des textes semblables, avec mesure de la tension, du poids et prise de sang. Ces proximités expliquent la plupart des erreurs du modèle.
+
+\section{Principes suivis}
+Cinq règles ont été fixées au début et respectées jusqu'à la fin :
+\begin{enumerate}
+\item \textbf{Pas de fuite par le texte.} Le diagnostic et la spécialité ne doivent jamais apparaître dans un compte rendu.
+\item \textbf{Pas de fuite par les patients.} Un patient appartient à un seul sous-ensemble.
+\item \textbf{Découper avant de préparer.} Tout ce qui s'apprend (vocabulaire, moyennes, composantes, seuils) s'apprend sur l'entraînement.
+\item \textbf{Un test utilisé une seule fois}, après tous les choix.
+\item \textbf{Rapporter les résultats tels quels}, y compris quand ils contredisent nos attentes.
+\end{enumerate}
+
+\section{Organisation du rapport}
+Les \cref{chap-texte,chap-modeles,chap-evaluation} présentent la théorie : représentation du texte, modèles de classification, évaluation et interprétation. Les \cref{chap-donnees,chap-methode} décrivent la construction du corpus et le protocole. Les \cref{chap-resultats,chap-interpretation,chap-multilabel} donnent les résultats, leur interprétation et l'extension multi-label. Le \cref{chap-deploiement} présente l'application. Le \cref{chap-discussion} discute l'ensemble, présente un premier essai sur des comptes rendus réels et conclut.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=5mm and 6mm,
+  b/.style={draw=emi,fill=emi!6,rounded corners=2pt,align=center,font=\footnotesize,minimum height=11mm,text width=32mm},
+  f/.style={-{Latex[length=2mm]},emi,thick}]
+\node[b](a){Synthea\\patients et séjours};
+\node[b,right=of a](b){Étiquetage\\diagnostic $\to$ spécialité};
+\node[b,right=of b](c){Découpage\\par patient};
+\node[b,right=of c](d){LLM et filtre\\anti-fuite};
+\node[b,below=12mm of d](e){Nettoyage\\et préparation};
+\node[b,left=of e](g){\tfidf{} ou\\encodeurs gelés};
+\node[b,left=of g](h){Modèles et validation\\croisée groupée};
+\node[b,left=of h](i){Test unique,\\interprétation};
+\node[b,below=12mm of i](j){Application\\en ligne};
+\node[b,right=of j](k){Extension\\multi-label};
+\draw[f](a)--(b);\draw[f](b)--(c);\draw[f](c)--(d);\draw[f](d)--(e);\draw[f](e)--(g);
+\draw[f](g)--(h);\draw[f](h)--(i);\draw[f](i)--(j);\draw[f](i.south)--++(0,-4mm)-|(k.north);
+\end{tikzpicture}
+\caption{Vue d'ensemble du projet.}
+\label{fig-pipeline}
+\end{figure}

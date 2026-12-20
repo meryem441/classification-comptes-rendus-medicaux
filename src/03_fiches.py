@@ -1,7 +1,7 @@
-"""Phase 5 : fiches d'entrée pour le LLM (version B, sans REASONDESCRIPTION).
+"""Fiches d'entrée pour le LLM (version B, sans REASONDESCRIPTION).
 
-Sorties : data/interim/fiches_B.jsonl      — séjours à une seule spécialité (phases 6 à 12)
-          data/interim/fiches_multi.jsonl  — séjours à plusieurs spécialités (extension, phase 13)
+Sorties : data/interim/fiches_B.jsonl      — séjours à une seule spécialité (tâche principale)
+          data/interim/fiches_multi.jsonl  — séjours à plusieurs spécialités (extension)
 """
 import json
 import re

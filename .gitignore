@@ -33,3 +33,13 @@ Thumbs.db
 
 # Secrets éventuels
 .env
+
+# Fichiers auxiliaires LaTeX
+rapport/**/*.aux
+rapport/**/*.fls
+rapport/**/*.fdb_latexmk
+rapport/**/*.toc
+rapport/**/*.lof
+rapport/**/*.lot
+rapport/**/*.out
+rapport/**/*.synctex.gz

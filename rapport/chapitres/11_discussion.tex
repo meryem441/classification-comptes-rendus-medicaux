@@ -1,0 +1,91 @@
+\chapter{Discussion et conclusion}
+\label{chap-discussion}
+
+\section{Réponses aux questions posées}
+\paragraph{1. Construire un corpus sans que la réponse y soit écrite.} C'est possible avec une consigne stricte et un contrôle automatique. La consigne seule ne suffit pas : près de la moitié des séjours ont demandé au moins un nouvel essai. Mais un filtre de mots ne supprime que les fuites \emph{explicites}. Il ne voit pas les régularités de style.
+
+\paragraph{2. Évaluer sans biais.} Le découpage par patient, la validation croisée groupée, le \texttt{Pipeline} et un test unique ont donné des estimations cohérentes : 0,911 en validation croisée, 0,918 en validation, 0,914 sur le test. Le risque le plus discret n'était pas celui attendu : des textes identiques existaient entre patients \emph{différents}, ce que le découpage par patient ne peut pas empêcher.
+
+\paragraph{3. Le meilleur couple encodeur--modèle.} bge-m3 avec une régression logistique est la meilleure combinaison à base d'embeddings. Elle ne dépasse pas la baseline : les deux sont à égalité sur le test.
+
+\paragraph{4. Sur quoi le modèle s'appuie.} Surtout sur l'examen clinique et le motif, avec un vocabulaire médical cohérent. Mais aussi, en partie, sur le style du modèle de langue.
+
+\paragraph{5. Les séjours à plusieurs spécialités.} Une approche one-vs-rest retrouve environ trois quarts des spécialités, au prix de quelques ajouts erronés sur les textes simples.
+
+\section{Pourquoi les embeddings ne gagnent-ils pas ?}
+Trois explications sont plausibles. Nous ne les avons pas départagées expérimentalement.
+\begin{enumerate}
+\item \textbf{Un vocabulaire régulier.} L'atout des embeddings est de rapprocher des mots différents de sens voisin. Or tous nos textes viennent du même auteur artificiel, qui emploie toujours les mêmes mots. Cet atout ne sert presque pas.
+\item \textbf{Un résumé qui dilue.} Un embedding condense 170 mots en un seul vecteur de sens général. Un indice décisif mais bref, comme « miction » ou « gencives », peut y être atténué, alors qu'il garde sa propre colonne dans \tfidf{}.
+\item \textbf{Des encodeurs gelés.} Ils n'ont jamais été adaptés à notre tâche. Un réentraînement, même partiel, pourrait changer le résultat.
+\end{enumerate}
+La première explication suggère que le classement pourrait s'inverser sur de vrais textes, plus variés. Nos résultats ne permettent pas de conclure au-delà de ce corpus.
+
+\section{Limites}
+\begin{enumerate}
+\item \textbf{Des textes synthétiques.} C'est la limite principale. Un seul modèle de langue a tout écrit, et sa façon d'écrire donne des indices (\cref{sec-style}). Les scores ne mesurent pas une performance clinique.
+\item \textbf{Des étiquettes issues d'un dictionnaire.} Aucun médecin ne les a validées. Environ 1\,\% sont contestables à cause des séjours dentaires, et d'autres défauts ont pu nous échapper.
+\item \textbf{Des fiches pauvres.} 44\,\% des textes d'entraînement viennent de fiches sans médicament ni acte.
+\item \textbf{De petites classes.} L'Oncologie n'a que 8 textes dans le test. Les scores par spécialité sont indicatifs.
+\item \textbf{Une diversité médicale réduite.} L'Hématologie se limite à l'anémie et l'Urologie à deux diagnostics. Le modèle reconnaît les maladies simulées par Synthea, pas toute la spécialité.
+\item \textbf{Un nettoyage imparfait.} Quelques mots anglais et incohérences demeurent dans les textes.
+\item \textbf{Un intervalle partiel.} Le bootstrap mesure l'incertitude due au choix des patients du test. Il ne couvre ni le choix de la graine de découpage, ni le passage à d'autres données.
+\end{enumerate}
+
+\section{Premier essai sur des comptes rendus réels}
+\label{sec-reels}
+La première limite appelle une vérification : le modèle, entraîné uniquement sur des textes synthétiques, réagit-il de façon sensée devant de vrais comptes rendus ? Nous en avons demandé à des hôpitaux et les avons soumis au modèle final, sans aucun réentraînement ni réglage. Le \cref{tab-reels} et les \cref{fig-reel1,fig-reel2,fig-reel3} montrent trois exemples bien prédits. Les captures ne contiennent ni nom ni identifiant.
+
+\begin{table}[H]
+\centering\small
+\caption{Trois comptes rendus réels soumis au modèle final.}
+\label{tab-reels}
+\begin{tabular}{@{}cp{0.46\textwidth}lr@{}}
+\toprule
+Exemple & Indices visibles dans le texte & Prédiction & Confiance\\\midrule
+1 & Acuité visuelle, céphalées, avis neurochirurgical & Neurologie & 80\,\%\\
+2 & Dyspnée aiguë, risque d'embolie pulmonaire & Pneumologie & 48\,\%\\
+3 & Acuité visuelle, nerf optique, déficit moteur, cités surtout dans des phrases négatives & Neurologie & 79\,\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.74\textwidth]{cr_reel_1}
+\caption{Exemple réel 1 : Neurologie, confiance de 80\,\%.}
+\label{fig-reel1}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.74\textwidth]{cr_reel_2}
+\caption{Exemple réel 2 : Pneumologie, confiance de 48\,\%. L'application demande une relecture.}
+\label{fig-reel2}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.74\textwidth]{cr_reel_3}
+\caption{Exemple réel 3 : Neurologie, confiance de 79\,\%.}
+\label{fig-reel3}
+\end{figure}
+
+\paragraph{Ce que cet essai apporte.} Ces textes sont très différents du corpus : listes à puces, abréviations, fautes de frappe, longueur. Le modèle propose pourtant une spécialité que nous jugeons correcte dans les trois cas. Le vocabulaire appris sur des textes synthétiques se transfère donc, au moins dans ces cas. Le niveau de confiance est aussi plus bas que sur la validation, où il dépasse 80\,\% pour 72\,\% des textes : le modèle signale de lui-même qu'il est moins sûr.
+
+\paragraph{Ce qu'il ne prouve pas.} Trois exemples ne permettent de calculer aucun score. De plus, ces textes n'ont pas été filtrés : on y lit des mots comme « neurologie » ou « embolie pulmonaire », que notre corpus interdit. La tâche y est donc en partie plus facile. Dans l'exemple 3, les mots décisifs apparaissent surtout dans des phrases négatives (« pas d'antécédent de déficit moteur ») : \tfidf{} compte les mots sans lire la négation. L'essai est encourageant et justifie une évaluation sur un échantillon réel plus large, tiré au hasard et étiqueté par des médecins.
+
+\section{Considérations éthiques}
+Le corpus ne contient aucune donnée de patient réel. Les comptes rendus réels ont servi seulement à l'essai de la \cref{sec-reels}, jamais à l'entraînement ni au choix du modèle, et leurs textes complets ne sont pas dans le dépôt. Si un outil de ce type était employé en pratique, trois précautions seraient nécessaires. Il devrait assister une personne et non décider seul, car une mauvaise orientation peut retarder une prise en charge. Ses performances devraient être vérifiées par sexe, âge et origine, les erreurs pouvant se concentrer sur certains groupes. Enfin, les textes cliniques étant des données sensibles, leur traitement devrait respecter les règles de confidentialité.
+
+\section{Perspectives}
+\begin{itemize}
+\item \textbf{Varier les auteurs.} Générer les textes avec plusieurs modèles de langue et plusieurs styles, puis évaluer sur un modèle absent de l'entraînement. Ce serait la mesure la plus directe du biais de style.
+\item \textbf{Étendre l'essai sur de vrais textes} (\cref{sec-reels}) à un échantillon plus large, étiqueté par des médecins, dans un cadre autorisé.
+\item \textbf{Adapter un encodeur français} à la tâche, par réentraînement partiel.
+\item \textbf{Corriger les étiquettes} des séjours dentaires à la source, avant tout entraînement, puis refaire l'expérience avec un nouveau test.
+\item \textbf{Enrichir l'extension} avec des associations de spécialités plus variées.
+\end{itemize}
+
+\section{Conclusion}
+Nous avons construit de bout en bout un système qui attribue une spécialité médicale à un compte rendu en français : simulation des patients, rédaction contrôlée des textes, comparaison de modèles, interprétation et mise en ligne. Le modèle final, une régression logistique sur une représentation \tfidf{}, atteint un F1 macro de 0,914 sur des patients jamais vus. Les embeddings gelés, plus coûteux, font jeu égal. Un premier essai sur trois comptes rendus réels est encourageant, sans valeur de preuve.
+
+Au-delà du score, le projet nous a surtout appris à nous en méfier. Trois vérifications ont changé notre lecture des résultats : la recherche de copies entre patients, l'examen des erreurs les plus confiantes, et l'entraînement sur des mots grammaticaux. Chacune a révélé un défaut que les métriques habituelles ne montraient pas. Un bon résultat en apprentissage automatique n'est pas seulement un chiffre élevé : c'est un chiffre dont on sait expliquer l'origine et les limites.

@@ -1,4 +1,4 @@
-"""Phase 4 : découpage train / validation / test par patient (70 / 15 / 15)."""
+"""Découpage train / validation / test par patient (70 / 15 / 15)."""
 import pandas as pd
 from pathlib import Path
 from sklearn.model_selection import GroupShuffleSplit
